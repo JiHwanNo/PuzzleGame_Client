@@ -30,7 +30,7 @@
 - 코드 주석이 한글인지 여부
 - 비공개 필드 `_camelCase` 여부
 - 공개 API `PascalCase` 여부
-- Markdown 문서 200줄 이하 여부
+- 사양서의 200줄 이상 분리 및 상위 문서 링크, 그 밖의 Markdown 문서의 200줄 이하 여부
 - struct null 비교 여부
 - Model 레이어 `UnityEngine` 의존 여부
 

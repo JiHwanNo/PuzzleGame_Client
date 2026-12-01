@@ -186,7 +186,7 @@ NetworkManager.Instance.Post<RequestDto, ResponseDto>(
 
 ### 네트워크 초기화 순서
 - 로비 상단 바의 `RefreshResources()`는 `UserDataManager.EnsureIdentityLoaded()`로 계정 정보를 요청한다. 두 매니저는 필요할 때 초기화하고 진행 중인 요청과 이미 받은 정보를 재사용한다. 상단 바는 응답의 무료·유료 잼을 합산해 표시한다. [로비 프로필과 재화](LOBBY-DEFENSE.md#로비-화면과-탭)
-- 현재 `LobbyMain.PrepareBattle`은 로컬 리플레이에서 상대를 찾는다. 상시 리그의 배치·승급과 티어 집계는 [배틀 리그 기획](INGAME-BATTLE.md#배틀-리그)을 따른다.
+- 현재 `LobbyMain.PrepareBattle`은 로컬 리플레이에서 상대를 찾는다. 시즌별 배틀 등급 집계와 다음 시즌 재배치는 [배틀 리그 기획](INGAME-BATTLE.md#배틀-리그)을 따른다.
 - `Initialize()` 전 API 호출 시 에러 콜백으로 안내 메시지 반환.
 
 ### 서버 연결 실패 폴백
