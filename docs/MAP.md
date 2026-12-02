@@ -15,8 +15,10 @@
 | [게임 플로우 사양서](GAME-FLOW.md) | 스플래시·로딩·로비·인게임의 준비 작업, 화면 전환과 복귀 조건 | 앱 시작·다운로드·게임 진입을 설계할 때 |
 | [구현 현황](IMPLEMENTATION.md) | 각 영역의 구현 여부와 확인할 코드 | 사양의 현재 반영 범위를 확인할 때 |
 | [로비 사양서](LOBBY-DEFENSE.md) | 로비 탭, 전장 배치, 자동 방어·보상·스테이지 진행 | 로비 플레이 설계 시 |
+| [로비 검증 기준](LOBBY-VERIFICATION.md) | 로비 단계별 통과 기준, 첫 전투 검증 시나리오, 남은 결정 | 로비 규칙을 검증할 때 |
 | [로비 탭 사양서](LOBBY-TABS.md) | 하단 다섯 탭의 역할, 상단 바·탭 전환·배치 모드 공통 규칙, 소셜·클랜 탭과 옵션 아이콘 | 탭 화면과 탭 사이 흐름 설계 시 |
 | [인게임 사양서](INGAME-BATTLE.md) | 퍼즐 한 판의 진행·득점·승패, 리플레이 상대, 방어선 연동안 | 인게임 배틀 설계 시 |
+| [배틀 리그 사양 위치](LEAGUE.md) | 리그의 집계·티어·시즌과 프로필 티어 표시가 적힌 곳 안내 | 리그 사양을 찾을 때 |
 | [카드 사양서](LOBBY-CARDS.md) | 카드 팩 선택과 등급별 공개 연출, 별의 모래 강화, 합성 | 상점 개봉과 카드 수집·성장 설계 시 |
 | [아이템·재화 사양서](ITEMS-AND-CURRENCIES.md) | 재화의 획득·소비, 일반·황금 모래와 3개월 시즌 정산 | 성장 경제와 등급별 보상 설계 시 |
 | [CONVENTIONS.md](CONVENTIONS.md) | 코드 리뷰 체크리스트, 위반 예시, 수정 가이드 | 코드 리뷰 및 [호출 시점 커밋 검증](../.agents/skills/review-commit/SKILL.md) 시 |
@@ -26,6 +28,7 @@
 | [ART-STYLE.md](ART-STYLE.md) | 화면별 색·글자, 버튼·게이지·팝업 원본, 로비 유닛·퍼즐 블록의 기준 원화와 임포트 규격 | UI를 구성하거나 게임 이미지를 만들 때 |
 | [SCENE.md](SCENE.md) | 씬 전환, SharedScene, 매니저, AssetManager, PoolManager | 인프라 작업 시 |
 | [SERVER.md](SERVER.md) | 서버 통신, 공유 DLL, 네트워크 레이어, API 연동 | 서버 API 작업 시 |
+| [SERVER-API-GUIDE.md](SERVER-API-GUIDE.md) | 공유 DTO·데이터 레이어·POST 요청 추가 절차 | 새 서버 API를 붙일 때 |
 | [RULES-AND-STAGES.md](RULES-AND-STAGES.md) | 규칙·스테이지 JSON과 피벗 설정 | 게임 데이터 추가 시 |
 | [INGAME-VIEW-AND-BATTLE.md](INGAME-VIEW-AND-BATTLE.md) | 뷰 동기화·리플레이·대전 | 연출과 대전 처리 확인 시 |
 | [CHANGELOG.md](CHANGELOG.md) | 전체 변경 이력 | 이전 작업 맥락 파악 시 |

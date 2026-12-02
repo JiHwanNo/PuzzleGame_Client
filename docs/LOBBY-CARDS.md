@@ -171,7 +171,3 @@
 포켓몬 GO는 같은 종의 개체를 별과 공격·방어·HP로 비교하고, 박사에게 보낸 개체에서 얻은 진화 계열 사탕을 남긴 개체의 강화에 쓴다. 같은 캐릭터 여러 장 중 어느 장을 남길지 고르는 경험을 참고한다. [포켓몬 조사](https://scopelyexplore.helpshift.com/hc/ko/5-pokemon-go/faq/1120-appraising-your-pokemon/) · [포켓몬 강화](https://scopelyexplore.helpshift.com/hc/ko/5-pokemon-go/faq/1121-powering-up-pokemon/)
 
 클래시 로얄에서는 같은 카드의 사본과 골드가 그 종류의 레벨업에 쓰이고, 스타 레벨은 외형을 바꾼다. 우리 카드에서 별은 뽑힌 장의 등급과 성장 상한을, 능력치별 강화량은 유저가 그 장에 투자한 결과를 표시한다. [슈퍼셀 카드 및 덱 가이드](https://support.supercell.com/clash-royale/ko/articles/cards-and-decks-6.html)
-
-하스스톤은 팩에서 얻은 카드 중 마력 추출이 가능한 카드를 공용 재료인 신비한 가루로 바꾼다. 원하지 않는 종류가 나와도 가루를 모아 원하는 카드를 지정해 제작할 수 있다. [블리자드 카드 제작 안내](https://hearthstone.blizzard.com/ko-kr/news/10283573)
-
-애니메이션 스로다운은 합성 가능한 같은 카드 두 장을 각각 끝까지 강화한 뒤 소비해 더 강한 한 장을 만든다. 두 장을 동시에 쓸 기회를 포기하는 대신 완성된 카드의 능력치와 추가 성장 여지를 얻는다. [공식 카드 강화·합성 가이드](https://animationthrowdown.zendesk.com/hc/en-us/articles/221017947-Card-Upgrades-and-Fusing)
