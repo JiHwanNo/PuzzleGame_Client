@@ -191,7 +191,7 @@ Inspector에서 설정하는 범용 버튼 컴포넌트.
 
 릴의 세 칸 구성과 생성 프롬프트는 [슬롯 스타일](ART-STYLE.md#준비-팝업-슬롯)에, 배경 이미지와 글자색은 [준비 팝업 패널](ART-STYLE.md#준비-팝업-패널)에 정리했다.
 
-- 로비 탭·프로필·재화·배치 조작은 [로비 사양서](LOBBY-DEFENSE.md)를, 인벤토리·배치 목록·상세 화면의 카드 정보는 [카드 사양서](LOBBY-CARDS.md#화면에-표시할-정보)를 따른다.
+- 로비 탭은 [로비 탭 사양서](LOBBY-TABS.md)를, 프로필·재화·배치 조작은 [로비 사양서](LOBBY-DEFENSE.md)를, 인벤토리·배치 목록·상세 화면의 카드 정보는 [카드 사양서](LOBBY-CARDS.md#화면에-표시할-정보)를 따른다.
 - 상단 바의 `RefreshResources`는 라이프·방어 보드의 골드·계정의 무료 및 유료 잼 합계를 표시한다. 계정 정보를 기다리는 동안 잼은 대시로 표시한다. `PlayerLives`는 완충 예정 UTC 시각을 PlayerPrefs에 보관한다.
 - 로비의 플레이 버튼은 `UIButton`을 통해 `LobbyMain.OnClickPlay`를 호출한다. 준비 팝업을 열었을 때는 `PopupReady.RefreshLives`가 START 활성 여부와 충전 시간을 갱신하고 `SpinAndStart`가 추첨한 모드를 준비한다. [첫 판과 대전 진입](INGAME-BATTLE.md#한-판의-진행)
 - 대전 점수와 결과 버튼은 `GameScene`에 연결된다. `로비로` 버튼은 `LobbyScene`을 연다. [대전 HUD와 결과 표시](INGAME-VIEW-AND-BATTLE.md#스테이지와-90초-대전)
