@@ -42,6 +42,7 @@ public class PuzzleGameController : MonoBehaviour
     private string _playHint;
     private List<ObjectiveData> _objectives;
     private int _lastDestroyed = -1;
+    private int _lastSummonCountdown = -1;
 
     /// <summary> 퍼즐 보드의 핵심 로직을 처리하는 모델 인터페이스 </summary>
     private IPuzzleBoard _board;
@@ -52,6 +53,10 @@ public class PuzzleGameController : MonoBehaviour
     private BattlePivotSession _pivotSession;
     /// <summary> 대전 중 플레이어의 피벗 게이지를 표시합니다. </summary>
     private PivotGaugeView _pivotGaugeView;
+    private BattleSummonField _playerField;
+    private BattleSummonField _opponentField;
+    private BattleSummonFieldView _playerFieldView;
+    private BattleSummonFieldView _opponentFieldView;
 
     /// <summary> 현재 드래그 중 마지막으로 머문 좌표 (되돌리기 등 경로 재진입 허용을 위해) </summary>
     private GridPos? _lastHoveredPos = null;
@@ -165,6 +170,17 @@ public class PuzzleGameController : MonoBehaviour
         {
             GameSpec prepared = gameSpec.PlayerDefense != null ? gameSpec : null;
             replayController.Initialize(replayData, prepared);
+            if (_mode == GameMode.Battle && replayController.IsInitialized &&
+                gameSpec.PlayerDefense != null && gameSpec.OpponentDefense != null)
+            {
+                _playerField = new BattleSummonField(gameSpec.PlayerDefense, replayController.Objective);
+                _opponentField = new BattleSummonField(gameSpec.OpponentDefense, _board.Objective);
+                if (_timerText != null)
+                {
+                    _playerFieldView = new BattleSummonFieldView(_timerText, _playerField, true);
+                    _opponentFieldView = new BattleSummonFieldView(_timerText, _opponentField, false);
+                }
+            }
             StageInjection.Instance.SetReplayData(null); // 사용 후 초기화
         }
     }
@@ -254,6 +270,11 @@ public class PuzzleGameController : MonoBehaviour
         {
             _pivotGaugeView.Refresh();
         }
+        if (_playerFieldView != null)
+        {
+            _playerFieldView.Refresh();
+            _opponentFieldView.Refresh();
+        }
 
         if (_board.State == BoardState.Finish)
         {
@@ -281,6 +302,7 @@ public class PuzzleGameController : MonoBehaviour
             return;
         }
 
+        ulong frame = _elapsedFrames;
         // Unity의 컴포넌트 실행 순서와 무관하게 두 보드를 같은 공통 틱에서 진행합니다.
         if (_board.State != BoardState.Finish)
         {
@@ -294,6 +316,11 @@ public class PuzzleGameController : MonoBehaviour
         if (_opponent != null && replayController != null && replayController.IsInitialized)
         {
             replayController.AdvanceFrame();
+        }
+        if (_playerField != null)
+        {
+            _playerField.AdvanceAfterBoardTick(frame);
+            _opponentField.AdvanceAfterBoardTick(frame);
         }
     }
 
@@ -363,8 +390,21 @@ public class PuzzleGameController : MonoBehaviour
     private void UpdatePlayHint()
     {
         ObjectiveManager objective = _board.Objective;
-        if (_resultText == null || _lastDestroyed == objective.TotalDestroyedBlocks ||
-            (_mode == GameMode.Battle && _lastDestroyed >= 0))
+        if (_resultText == null)
+        {
+            return;
+        }
+        if (_playerField != null && _elapsedFrames >= BattleSummonField.StopFrame)
+        {
+            int seconds = objective.RemainingSeconds;
+            if (seconds != _lastSummonCountdown)
+            {
+                _lastSummonCountdown = seconds;
+                _resultText.text = $"<b>소환 종료</b>\n<size=160%>{seconds}</size>";
+            }
+            return;
+        }
+        if (_lastDestroyed == objective.TotalDestroyedBlocks || (_mode == GameMode.Battle && _lastDestroyed >= 0))
         {
             return;
         }
@@ -551,6 +591,11 @@ public class PuzzleGameController : MonoBehaviour
         if (_pivotGaugeView != null)
         {
             _pivotGaugeView.Dispose();
+        }
+        if (_playerFieldView != null)
+        {
+            _playerFieldView.Dispose();
+            _opponentFieldView.Dispose();
         }
     }
 

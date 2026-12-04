@@ -79,6 +79,8 @@ public class ReplayController : MonoBehaviour
     private bool _lastPivotActive;
     /// <summary> 메인 게임에서 공동 틱 진행을 시작할 수 있는지 여부입니다. </summary>
     public bool IsInitialized => _isInitialized;
+    /// <summary>초기화된 상대 보드의 매칭 통계를 대전 컨트롤러에 제공합니다.</summary>
+    internal ObjectiveManager Objective => _board.Objective;
     /// <summary> 종료 점수를 비교할 수 있는 완주 기록인지 여부입니다. </summary>
     public bool HasValidResult => _isComplete && _resultValid;
     /// <summary> 재생 중인 기록이 현재 플레이어와 동일한 대전 점수 조건인지 확인합니다. </summary>

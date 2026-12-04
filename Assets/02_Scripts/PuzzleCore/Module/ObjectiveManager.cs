@@ -19,6 +19,12 @@ namespace Puzzle.Core
         /// <summary> 유저 조작으로 매칭을 성공한 누적 횟수이며 자동 연쇄는 포함하지 않습니다. </summary>
         public int TotalPlayerMatches { get; private set; }
 
+        /// <summary>두 번째 콤보부터 피버 종료까지 성공한 유저 매칭 횟수입니다.</summary>
+        public int TotalComboMatches { get; private set; }
+
+        /// <summary>성공한 교환 후 낙하로 새 매칭이 성립한 횟수입니다.</summary>
+        public int TotalCascadeMatches { get; private set; }
+
         /// <summary> 현재 누적된 액티브 콤보 수 </summary>
         public int ComboCount { get; private set; }
 
@@ -195,7 +201,14 @@ namespace Puzzle.Core
                     FeverTimerFrames = FEVER_TIME_LIMIT;
                 }
             }
+            if (isPlayerMatch && ComboCount >= 2)
+            {
+                TotalComboMatches++;
+            }
         }
+
+        /// <summary>교환 뒤 낙하에서 성립한 연쇄 한 단계를 집계합니다.</summary>
+        public void OnCascadeMatch() => TotalCascadeMatches++;
 
         /// <summary>
         /// 특정 블럭이 파괴되었을 때 호출되어 점수를 합산하고 수집 카운트를 갱신합니다.

@@ -65,6 +65,8 @@ namespace Puzzle.Core
         private ulong _inputSequence;
         /// <summary> 현재 매칭이 유저의 성공한 교환에서 직접 시작되었는지 여부입니다. </summary>
         private bool _pendingPlayerMatch;
+        /// <summary>현재 매칭·낙하가 유저의 성공한 교환에서 이어졌는지 기록합니다.</summary>
+        private bool _resolvingPlayerSwap;
 
         /// <summary> 현재 보드에 적용된 게임 사양서 </summary>
         internal GameSpec gameSpec;
@@ -112,6 +114,7 @@ namespace Puzzle.Core
             _pendingInputs.Clear();
             _inputSequence = 0;
             _pendingPlayerMatch = false;
+            _resolvingPlayerSwap = false;
             _currentOrderIndex = 0;
             gameSpec = spec;
             Random = new PuzzleRandom(spec.randomSeed);
@@ -322,6 +325,7 @@ namespace Puzzle.Core
             {
                 // 매칭 성공 -> 매칭 페이즈 진입
                 _pendingPlayerMatch = true;
+                _resolvingPlayerSwap = true;
                 State = BoardState.Matching;
             }
             else
@@ -446,7 +450,12 @@ namespace Puzzle.Core
             HashSet<GridPos> matches = FindMatches();
             if (matches == null || matches.Count == 0)
             {
+                _resolvingPlayerSwap = false;
                 return false;
+            }
+            if (_resolvingPlayerSwap && !isPlayerMatch)
+            {
+                Objective.OnCascadeMatch();
             }
 
             if (Objective != null && (isPlayerMatch || gameSpec.UseLegacyAutomaticCombos))
