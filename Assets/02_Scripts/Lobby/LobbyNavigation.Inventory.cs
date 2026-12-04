@@ -40,6 +40,22 @@ internal sealed partial class LobbyNavigation
     private LobbyCard _detailCard;
     private int _detailCell;
     private Button _detailPlace;
+    private RectTransform _growthOverlay;
+    private RectTransform _growthPanel;
+    private TMP_Text _growthTitle;
+    private TMP_Text _growthCardInfo;
+    private TMP_Text _growthPreview;
+    private TMP_Text _growthMaterials;
+    private TMP_Text _growthNote;
+    private TMP_Text _growthConfirmText;
+    private TMP_Text _goldenText;
+    private Button _growthConfirm;
+    private Button _goldenOption;
+    private readonly Button[] _statChoices = new Button[3];
+    private static readonly string[] StatNames = { "공격력", "방어력", "체력" };
+    private LobbyCard.Stat _growthStat;
+    private bool _salvaging;
+    private bool _useGolden;
     private Button _detailClose;
     private OwnedSlot _inspectedSlot;
     private RectTransform _detailBounds;
@@ -103,7 +119,7 @@ internal sealed partial class LobbyNavigation
         _placementScroll.vertical = false;
         _placementScroll.movementType = ScrollRect.MovementType.Clamped;
         _placementScroll.scrollSensitivity = 48f;
-        _placementScroll.onValueChanged.AddListener(position => BindPlacementSlots());
+        _placementScroll.onValueChanged.AddListener(position => BindPlacementSlots(false));
         _emptyPlacement = Label(tray, "미배치 카드가 없습니다", .05f, .25f, .95f, .75f, 28);
         _emptyPlacement.color = Pearl;
     }
@@ -178,11 +194,11 @@ internal sealed partial class LobbyNavigation
         content.anchoredPosition = new Vector2(-offset, 0f);
         _highlightedCard = selected;
         _emptyPlacement.gameObject.SetActive(_availableCards.Count == 0);
-        BindPlacementSlots();
+        BindPlacementSlots(rosterChanged);
     }
 
-    /// <summary>스크롤 영역에 보이는 카드와 양끝의 부분 카드만 슬롯에 연결한다.</summary>
-    private void BindPlacementSlots()
+    /// <summary>보이는 카드만 슬롯에 연결하고 <paramref name="refresh"/>면 같은 카드의 능력치도 다시 표시한다.</summary>
+    private void BindPlacementSlots(bool refresh)
     {
         _placementGlow = null;
         if (_placementStep <= 0f)
@@ -210,7 +226,7 @@ internal sealed partial class LobbyNavigation
             float height = _placementViewportSize.y * .94f;
             slot.Rect.sizeDelta = new Vector2(height * CardAspect, height);
             slot.Rect.anchoredPosition = new Vector2((index + .5f) * _placementStep, 0);
-            if (slot.Card != card)
+            if (refresh || slot.Card != card)
             {
                 slot.Card = card;
                 BindOwnedArt(slot.Art, card);
@@ -256,13 +272,18 @@ internal sealed partial class LobbyNavigation
     {
         public TMP_Text Base;
         public TMP_Text Bonus;
+        public TMP_Text Growth;
+        public TMP_Text Remaining;
         public TMP_Text Total;
 
-        /// <summary><paramref name="baseValue"/>, <paramref name="bonus"/>, <paramref name="total"/>을 각 열에 표시한다.</summary>
-        public void Bind(int baseValue, int bonus, int total)
+        /// <summary><paramref name="baseValue"/>·<paramref name="bonus"/>·<paramref name="growth"/>·<paramref name="total"/>과
+        /// <paramref name="limit"/>까지 남은 성장 점수를 각 열에 표시한다.</summary>
+        public void Bind(int baseValue, int bonus, int growth, int total, int limit)
         {
             Base.text = baseValue.ToString();
             Bonus.text = $"+{bonus}";
+            Growth.text = $"+{growth}";
+            Remaining.text = System.Math.Max(0, limit - growth).ToString();
             Total.text = total.ToString();
         }
     }
@@ -723,11 +744,161 @@ internal sealed partial class LobbyNavigation
         _detailClose = closeArea.gameObject.AddComponent<Button>();
         _detailClose.targetGraphic = closeIcon;
         _detailClose.onClick.AddListener(() => CloseCardDetail(false));
-        Button replay = CardButton(controls, "Replay", "다시 재생", new Rect(.13f, .04f, .34f, .077f), 31, Mint);
+        Button replay = CardButton(controls, "Replay", "다시 재생", new Rect(.055f, .04f, .21f, .077f), 25, Mint);
         replay.onClick.AddListener(_detailArt.Portrait.PlaySpecial);
-        _detailPlace = CardButton(controls, "Place", "배치하기", new Rect(.51f, .04f, .36f, .077f), 31, Lemon);
+        Button salvage = CardButton(controls, "Salvage", "분해", new Rect(.28f, .04f, .18f, .077f), 26, Pearl);
+        salvage.onClick.AddListener(() => OpenGrowth(true));
+        Button upgrade = CardButton(controls, "Upgrade", "강화", new Rect(.475f, .04f, .20f, .077f), 26, Mint);
+        upgrade.onClick.AddListener(() => OpenGrowth(false));
+        _detailPlace = CardButton(controls, "Place", "배치하기", new Rect(.69f, .04f, .255f, .077f), 27, Lemon);
         _detailPlace.onClick.AddListener(() => CloseCardDetail(true));
+        BuildGrowthOverlay(overlay);
         _detailPanel.SetActive(false);
+    }
+
+    /// <summary><paramref name="parent"/> 위에 상세 입력을 가리는 분해·강화 확인 화면을 만든다.</summary>
+    private void BuildGrowthOverlay(RectTransform parent)
+    {
+        _growthOverlay = Panel("Growth", parent, 0, 0, 1, 1, new Color(.015f, .10f, .12f, .76f));
+        _growthPanel = JellyPanel("Sheet", _growthOverlay, .06f, .20f, .94f, .80f, Pearl);
+        RectTransform header = JellyPanel("Header", _growthPanel, .025f, .76f, .975f, .975f, Lagoon);
+        _growthTitle = Label(header, "", .06f, .46f, .94f, .92f, 39);
+        _growthTitle.color = Pearl;
+        _growthTitle.fontStyle = FontStyles.Bold;
+        _growthCardInfo = Label(header, "", .04f, .06f, .96f, .45f, 23);
+        _growthCardInfo.color = Mint;
+        for (int i = 0; i < _statChoices.Length; i++)
+        {
+            LobbyCard.Stat stat = (LobbyCard.Stat)i;
+            Button choice = CardButton(_growthPanel, stat.ToString(), StatNames[i], new Rect(.055f + i * .30f, .655f, .285f, .083f), 25, Mint);
+            choice.onClick.AddListener(() => ChooseGrowthStat(stat));
+            _statChoices[i] = choice;
+        }
+        _growthPreview = Label(_growthPanel, "", .065f, .503f, .935f, .638f, 34);
+        _growthPreview.fontStyle = FontStyles.Bold;
+        _growthMaterials = Label(_growthPanel, "", .065f, .35f, .935f, .499f, 24);
+        _goldenOption = CardButton(_growthPanel, "GoldenSand", "", new Rect(.16f, .267f, .68f, .077f), 22, Mint);
+        _goldenText = _goldenOption.GetComponentInChildren<TMP_Text>();
+        _goldenOption.onClick.AddListener(ToggleGoldenSand);
+        _growthNote = Label(_growthPanel, "", .065f, .155f, .935f, .259f, 20);
+        Button cancel = CardButton(_growthPanel, "Cancel", "돌아가기", new Rect(.055f, .035f, .39f, .105f), 26, Mint);
+        cancel.onClick.AddListener(CloseGrowth);
+        _growthConfirm = CardButton(_growthPanel, "Confirm", "", new Rect(.47f, .035f, .475f, .105f), 27, Lemon);
+        _growthConfirmText = _growthConfirm.GetComponentInChildren<TMP_Text>();
+        _growthConfirm.onClick.AddListener(ConfirmGrowth);
+        _growthOverlay.gameObject.SetActive(false);
+    }
+
+    /// <summary><paramref name="salvage"/>에 따라 선택한 장의 분해 또는 강화 미리보기를 연다.</summary>
+    private void OpenGrowth(bool salvage)
+    {
+        _salvaging = salvage;
+        _useGolden = false;
+        _growthStat = LobbyCard.Stat.Attack;
+        _detailControls.interactable = false;
+        _detailControls.blocksRaycasts = false;
+        _growthOverlay.gameObject.SetActive(true);
+        _growthPanel.anchorMin = new Vector2(.06f, salvage ? .27f : .18f);
+        _growthPanel.anchorMax = new Vector2(.94f, salvage ? .73f : .82f);
+        RefreshGrowthPreview();
+    }
+
+    /// <summary>강화 대상을 <paramref name="stat"/>으로 바꾸고 비용과 전투 값을 갱신한다.</summary>
+    private void ChooseGrowthStat(LobbyCard.Stat stat)
+    {
+        _growthStat = stat;
+        RefreshGrowthPreview();
+    }
+
+    /// <summary>일반 모래 부족분에 황금 모래를 사용하는 선택을 전환한다.</summary>
+    private void ToggleGoldenSand()
+    {
+        _useGolden = !_useGolden;
+        RefreshGrowthPreview();
+    }
+
+    /// <summary>선택한 장과 재료의 현재 잔액을 기준으로 확정 결과와 불가 사유를 표시한다.</summary>
+    private void RefreshGrowthPreview()
+    {
+        LobbyCard card = _detailCard;
+        LobbyDefenseBoard board = _field.Board;
+        int normal = board.SandFor(card);
+        _growthTitle.text = card.Unit.Name + (_salvaging ? " 분해" : " 강화");
+        _growthCardInfo.text = $"{card.Grade}   ·   {card.Stats}";
+        for (int i = 0; i < _statChoices.Length; i++)
+        {
+            _statChoices[i].gameObject.SetActive(!_salvaging);
+            LagoonUI.Surface((Image)_statChoices[i].targetGraphic, i == (int)_growthStat ? Lemon : Mint);
+        }
+        _goldenOption.gameObject.SetActive(!_salvaging && normal < LobbyUnit.Growth.UpgradeCost);
+        if (_salvaging)
+        {
+            string restriction = board.SalvageRestriction(card);
+            _growthPreview.text = $"{card.Unit.Name}의 일반 모래 +{card.SalvageSand}";
+            _growthMaterials.text = $"일반 모래   {normal} → {(long)normal + card.SalvageSand}\n전체 보유 카드   {board.Cards.Count} → {board.Cards.Count - 1}장";
+            _growthNote.text = restriction == null ? "확정하면 이 카드 한 장이 사라집니다." : restriction;
+            if (restriction != null)
+            {
+                _growthPreview.text = "분해할 수 없는 카드";
+                _growthMaterials.text = $"일반 모래   {normal}개\n전체 보유 카드   {board.Cards.Count}장";
+            }
+            _growthConfirmText.text = "분해 확정";
+            _growthConfirm.interactable = restriction == null;
+            return;
+        }
+        int total = card.TotalStat(_growthStat);
+        int points = card.GrowthPoints(_growthStat);
+        int remaining = System.Math.Max(0, card.GrowthLimit - points);
+        string statName = StatNames[(int)_growthStat];
+        _growthPreview.text = remaining > 0 ? $"{statName}   {total} → {total + 1}" : $"{statName}   {total} · 상한 도달";
+        _growthPreview.text += $"\n<size=70%>강화 +{points} / +{card.GrowthLimit}   ·   남은 성장 {remaining}</size>";
+        string blocked = board.QuoteUpgrade(card, _growthStat, _useGolden, out int regularCost, out int goldenCost);
+        int golden = board.Save.GoldenSand;
+        _growthMaterials.text = $"일반 모래   {normal}     황금 모래   {golden}\n강화 비용   모래 {LobbyUnit.Growth.UpgradeCost}개";
+        if (blocked == null)
+        {
+            _growthMaterials.text = $"강화 비용   모래 {regularCost + goldenCost}개\n일반 모래   {normal} → {normal - regularCost}\n황금 모래   {golden} → {golden - goldenCost}";
+        }
+        _goldenText.text = _useGolden ? "황금 모래 보충 해제" : "부족분을 황금 모래로 보충";
+        _goldenOption.interactable = remaining > 0 && golden > 0;
+        _growthNote.text = "합성하면 강화 값이 사라질 수 있습니다.\n등급이 내려가면 새 상한을 넘는 강화 값은 줄어듭니다.";
+        _growthConfirmText.text = blocked == null ? "강화 확정" : blocked.TrimEnd('.');
+        _growthConfirm.interactable = blocked == null;
+    }
+
+    /// <summary>성장 화면을 닫고 원래 카드 상세에 입력을 돌려준다.</summary>
+    private void CloseGrowth()
+    {
+        _growthOverlay.gameObject.SetActive(false);
+        _detailControls.interactable = true;
+        _detailControls.blocksRaycasts = true;
+        _detailClose.Select();
+    }
+
+    /// <summary>현재 상태를 다시 검사하고 확정한 분해 또는 강화의 결과를 목록과 상세에 반영한다.</summary>
+    private void ConfirmGrowth()
+    {
+        if (!_growthOverlay.gameObject.activeSelf || !_growthConfirm.interactable)
+        {
+            return;
+        }
+        if (_salvaging)
+        {
+            if (_field.SalvageCard(_detailCard))
+            {
+                CloseGrowth();
+                HideCardDetail();
+                RefreshCatalog(1);
+                return;
+            }
+        }
+        else if (_field.UpgradeCard(_detailCard, _growthStat, _useGolden))
+        {
+            CloseGrowth();
+            BindDetailState();
+            return;
+        }
+        RefreshGrowthPreview();
     }
 
     /// <summary><paramref name="controls"/>에 등급과 보너스 합계를 안내하고 그 아래 세 능력치의 산출 표를 구성한다.</summary>
@@ -743,9 +914,11 @@ internal sealed partial class LobbyNavigation
         _detailGradeBand.alignment = TextAlignmentOptions.Left;
         _detailGradeBand.color = Mint;
         JellyPanel("Totals", panel, .755f, .045f, .958f, .652f, Mint);
-        Label(panel, "능력치", .043f, .526f, .31f, .654f, 23);
-        Label(panel, "기본", .31f, .526f, .47f, .654f, 23);
-        Label(panel, "뽑기 보너스", .47f, .526f, .75f, .654f, 23);
+        Label(panel, "능력치", .04f, .526f, .22f, .654f, 23);
+        Label(panel, "기본", .22f, .526f, .35f, .654f, 23);
+        Label(panel, "뽑기", .35f, .526f, .48f, .654f, 23);
+        Label(panel, "강화", .48f, .526f, .61f, .654f, 23);
+        Label(panel, "남은 성장", .61f, .526f, .75f, .654f, 21);
         Label(panel, "합계", .755f, .526f, .958f, .654f, 23).fontStyle = FontStyles.Bold;
         _attackRow = BuildStatRow(panel, "공격력", .37f);
         _defenseRow = BuildStatRow(panel, "방어력", .211f);
@@ -844,10 +1017,12 @@ internal sealed partial class LobbyNavigation
     private DetailStatRow BuildStatRow(RectTransform panel, string name, float bottom)
     {
         RectTransform row = Box(name, panel, 0f, bottom, 1f, bottom + .15f);
-        Label(row, name, .043f, 0f, .31f, 1f, 28);
+        Label(row, name, .04f, 0f, .22f, 1f, 28);
         DetailStatRow values = new DetailStatRow();
-        values.Base = Label(row, "", .31f, 0f, .47f, 1f, 28);
-        values.Bonus = Label(row, "", .47f, 0f, .75f, 1f, 28);
+        values.Base = Label(row, "", .22f, 0f, .35f, 1f, 28);
+        values.Bonus = Label(row, "", .35f, 0f, .48f, 1f, 28);
+        values.Growth = Label(row, "", .48f, 0f, .61f, 1f, 28);
+        values.Remaining = Label(row, "", .61f, 0f, .75f, 1f, 28);
         values.Bonus.color = Lagoon;
         values.Total = Label(row, "", .755f, 0f, .958f, 1f, 30);
         values.Total.fontStyle = FontStyles.Bold;
@@ -947,10 +1122,15 @@ internal sealed partial class LobbyNavigation
         {
             _detailGradeBand.text += $"   ·   사거리 {unit.AttackRange}칸";
         }
-        _attackRow.Bind(unit.BaseAttack, _detailCard.Attack, _detailCard.TotalAttack);
-        _defenseRow.Bind(unit.BaseDefense, _detailCard.Defense, _detailCard.TotalDefense);
-        _healthRow.Bind(unit.BaseHealth, _detailCard.Health, _detailCard.TotalHealth);
+        int limit = _detailCard.GrowthLimit;
+        _attackRow.Bind(unit.BaseAttack, _detailCard.Attack, _detailCard.AttackGrowth, _detailCard.TotalAttack, limit);
+        _defenseRow.Bind(unit.BaseDefense, _detailCard.Defense, _detailCard.DefenseGrowth, _detailCard.TotalDefense, limit);
+        _healthRow.Bind(unit.BaseHealth, _detailCard.Health, _detailCard.HealthGrowth, _detailCard.TotalHealth, limit);
         _detailPlace.interactable = _detailCell < 0;
+        if (_growthOverlay.gameObject.activeSelf)
+        {
+            RefreshGrowthPreview();
+        }
     }
 
     /// <summary>카드를 원래 자리로 축소한 뒤 <paramref name="place"/>가 참이면 전장 배치로 연결한다.</summary>
@@ -968,6 +1148,8 @@ internal sealed partial class LobbyNavigation
     /// <summary>팝업을 닫고 같은 스크롤 위치의 카드와 목록 입력을 복원한다.</summary>
     private void HideCardDetail()
     {
+        _growthOverlay.gameObject.SetActive(false);
+        _detailControls.blocksRaycasts = true;
         _detailPanel.SetActive(false);
         _detailCard = null;
         _inspectedSlot.Visibility.alpha = 1f;

@@ -34,13 +34,24 @@ internal sealed class LobbyUnit
     private static readonly IReadOnlyList<LobbyUnit> _basicCatalog = Array.AsReadOnly(new LobbyUnit[] { Rabbit, Turtle, Trap });
 
     internal static LobbyUnit Ghost { get; private set; }
+    internal static GrowthRules Growth { get; private set; } = new GrowthRules();
     internal static IReadOnlyList<LobbyUnit> Catalog { get; private set; } = _basicCatalog;
+
+    /// <summary>등급 한 단계당 모래 지급량과 능력치별 추가 상한, 한 번 강화하는 비용을 정의한다.</summary>
+    [Serializable]
+    internal sealed class GrowthRules
+    {
+        public int SandPerGrade = 1;
+        public int UpgradeCost = 2;
+        public int CapPerGrade = 3;
+    }
 
     /// <summary>JSON에 기록된 순서대로 신규 유닛 행을 읽는다.</summary>
     [Serializable]
     private sealed class CatalogFile
     {
         public UnitRow[] units = null;
+        public GrowthRules growth = null;
     }
 
     /// <summary>프리팹 파일 이름인 식별자와 화면 표시 이름, 전투 역할을 보관한다.</summary>
@@ -72,6 +83,7 @@ internal sealed class LobbyUnit
     private static void ResetCatalog()
     {
         Catalog = _basicCatalog;
+        Growth = new GrowthRules();
         Ghost = null;
     }
 
@@ -111,6 +123,16 @@ internal sealed class LobbyUnit
         if (data == null || data.units == null || data.units.Length == 0)
         {
             return "units 목록이 비어 있습니다.";
+        }
+        GrowthRules growth = data.growth;
+        if (growth == null)
+        {
+            growth = new GrowthRules();
+        }
+        if (growth.SandPerGrade <= 0 || growth.SandPerGrade > int.MaxValue / 4 ||
+            growth.UpgradeCost <= 0 || growth.CapPerGrade <= 0 || growth.CapPerGrade > (int.MaxValue - 100) / 4)
+        {
+            return "카드 성장 수치를 확인하세요.";
         }
         List<LobbyUnit> units = new List<LobbyUnit>(_basicCatalog);
         HashSet<string> ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -160,6 +182,7 @@ internal sealed class LobbyUnit
             return "Archer, Wall, Ghost 역할이 모두 필요합니다.";
         }
         Catalog = units.AsReadOnly();
+        Growth = growth;
         Ghost = ghost;
         return null;
     }
@@ -173,10 +196,13 @@ internal sealed class LobbyCard
     // 과거 저장본의 종류 번호도 읽고, 이후에는 카탈로그 순서와 무관한 키를 보관한다.
     public int Kind;
     public string UnitKey;
-    // 뽑을 때 얻은 세 보너스만 저장한다. 종류의 기본값은 불러온 카드 정의에서 더한다.
+    // 별 등급은 뽑기 보너스로만 계산하고 모래로 올린 점수는 별도로 보관한다.
     public int Attack;
     public int Defense;
     public int Health;
+    public int AttackGrowth;
+    public int DefenseGrowth;
+    public int HealthGrowth;
     public int Cell = -1;
     public int RemainingHealth;
     public int ReadyAt;
@@ -205,9 +231,9 @@ internal sealed class LobbyCard
     }
 
     internal LobbyUnit Unit => LobbyUnit.Catalog[Kind];
-    internal int TotalAttack => Unit.BaseAttack + Attack;
-    internal int TotalDefense => Unit.BaseDefense + Defense;
-    internal int TotalHealth => Unit.BaseHealth + Health;
+    internal int TotalAttack => Unit.BaseAttack + Attack + AttackGrowth;
+    internal int TotalDefense => Unit.BaseDefense + Defense + DefenseGrowth;
+    internal int TotalHealth => Unit.BaseHealth + Health + HealthGrowth;
     internal int BonusTotal => Attack + Defense + Health;
     internal string Stats => $"공 {TotalAttack} · 방 {TotalDefense} · 체 {TotalHealth}";
     private static readonly string[] GradeNames = { "1성", "2성", "3성", "금별 3성" };
@@ -217,6 +243,35 @@ internal sealed class LobbyCard
     internal bool HasGoldStars => GradeIndex == 3;
     internal string Grade => GradeNames[GradeIndex];
     internal string GradeBand => GradeBands[GradeIndex];
+    internal int GrowthLimit => (GradeIndex + 1) * LobbyUnit.Growth.CapPerGrade;
+    internal int SalvageSand => (GradeIndex + 1) * LobbyUnit.Growth.SandPerGrade;
+
+    /// <summary>한 번에 강화할 수 있는 카드 능력치를 구분한다.</summary>
+    internal enum Stat { Attack, Defense, Health }
+
+    /// <summary><paramref name="stat"/>에 투자한 강화 점수를 반환한다.</summary>
+    internal int GrowthPoints(Stat stat)
+    {
+        switch (stat)
+        {
+            case Stat.Attack: return AttackGrowth;
+            case Stat.Defense: return DefenseGrowth;
+            case Stat.Health: return HealthGrowth;
+            default: throw new ArgumentOutOfRangeException(nameof(stat));
+        }
+    }
+
+    /// <summary><paramref name="stat"/>의 뽑기·강화를 포함한 현재 전투 값을 반환한다.</summary>
+    internal int TotalStat(Stat stat)
+    {
+        switch (stat)
+        {
+            case Stat.Attack: return TotalAttack;
+            case Stat.Defense: return TotalDefense;
+            case Stat.Health: return TotalHealth;
+            default: throw new ArgumentOutOfRangeException(nameof(stat));
+        }
+    }
 
     /// <summary><paramref name="tags"/>에 현재 카드의 종류·분류·전투 거리·등급·배치 상태를 표시 순서로 채운다.</summary>
     internal void GetTags(List<string> tags)

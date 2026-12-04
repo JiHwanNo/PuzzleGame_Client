@@ -10,7 +10,7 @@
 
 | 찾는 콘텐츠 | 담당 C# 파일 | 주요 메서드·타입·멤버 |
 |---|---|---|
-| [로비 신규 유닛 명단](../Assets/04_Resources/LobbyUnitCatalog.json), 프리팹, 종류 기본값과 보유 카드 보너스 | [LobbyUnit.cs](../Assets/02_Scripts/Lobby/LobbyUnit.cs) · [LobbyMain.cs](../Assets/02_Scripts/Lobby/LobbyMain.cs) | `InitializeCatalog`, `Catalog`, `Ghost`, `BaseAttack`, `AttackRange`, `LobbyCard.BonusTotal`, `LobbyCard.TotalAttack` |
+| [로비 신규 유닛 명단](../Assets/04_Resources/LobbyUnitCatalog.json), 프리팹, 종류 기본값·성장 규칙과 보유 카드 보너스 | [LobbyUnit.cs](../Assets/02_Scripts/Lobby/LobbyUnit.cs) · [LobbyMain.cs](../Assets/02_Scripts/Lobby/LobbyMain.cs) | `InitializeCatalog`, `Catalog`, `Ghost`, `BaseAttack`, `AttackRange`, `GrowthRules`, `LobbyCard.BonusTotal`, `LobbyCard.GrowthLimit`, `LobbyCard.TotalAttack` |
 | Rule/Stage 로드·사양 병합·시드 생성 | [StageInjection.cs](../Assets/02_Scripts/StageMapTool/StageInjection.cs) | `MakeGameSpec`, `MakeGameSpecFromData`, `TryBuildRuleSpec`, `TryResolveStage`, `SetPreparedBattle`, `GetGameSpec`, `SetReplayData` |
 | 게임 사양·스테이지·셀 데이터 정의 | [GameSpec.cs](../Assets/02_Scripts/PuzzleCore/Module/GameSpec.cs) | `GameSpec`, `GameSpec.mode`, `GameSpec.pivotSettings`, `UseLegacyAutomaticCombos`, `UseRecordedBattleDuration`, `UseLegacyNumericRules`, `UseLegacyLinkLayout`, `BattleFrameCount`, `StageData`, `HasValidCoordinates`, `CellData`, `GetBlock` |
 | 규칙·블럭·목표 데이터, enum, 좌표, 입력 기록 | [PuzzleDefine.cs](../Assets/02_Scripts/PuzzleCore/Module/PuzzleDefine.cs) | `GameRuleContainer`, `RuleData`, `BlockData`, `ObjectiveData`, `GridPos`, `InputRecord`, `InputEndRecord` |
@@ -22,7 +22,7 @@
 
 ## 데이터 흐름
 
-로비 진입 시 `AssetManager`가 주소 `LobbyUnitCatalog`의 JSON을 읽는다. 각 항목의 `id`는 `Prefab/LobbyRoster/` 아래 프리팹 이름과 일치하며, `name`은 표시 이름이다. `role`이 `Archer`나 `Wall`이면 카드 뽑기 대상에 포함하고, `Ghost`는 경로 점검에 사용한다. 종류별 기본 능력치와 사거리는 `LobbyUnit`에 정의한다. 기존 저장 필드 `LobbyCard.Attack`·`Defense`·`Health`는 각 카드의 뽑기 보너스다. [카드 보너스와 등급](LOBBY-CARDS.md#뽑기-보너스와-별-등급)
+로비 진입 시 `AssetManager`가 주소 `LobbyUnitCatalog`의 JSON을 읽는다. 각 항목의 `id`는 `Prefab/LobbyRoster/` 아래 프리팹 이름과 일치하며, `name`은 표시 이름이다. `role`이 `Archer`나 `Wall`이면 카드 뽑기 대상에 포함하고, `Ghost`는 경로 점검에 사용한다. 종류별 기본 능력치와 사거리는 `LobbyUnit`에 정의한다. 기존 저장 필드 `LobbyCard.Attack`·`Defense`·`Health`는 각 카드의 뽑기 보너스다. `growth`가 분해 보상·강화 비용·상한을 정한다. 카드의 `AttackGrowth`·`DefenseGrowth`·`HealthGrowth`는 뽑기 이후 투자한 점수이며 등급 산정에서 제외한다. [카드 보너스와 등급](LOBBY-CARDS.md#뽑기-보너스와-별-등급)
 
 `ReplayData.pivotSettings`에는 플레이 시작 시 검증한 피벗 설정 복사본을 저장한다. 재생은 기록된 설정을 사용하고, 해당 필드가 없는 기존 기록은 기본값으로 피벗 게이지를 계산한다. 입력 저장 형식의 `formatVersion`은 유지하고, 콤보 판정 차이는 `comboRuleVersion`, 시간·점수 계산 차이는 `numericRuleVersion`으로 구분한다. 값의 단위와 누락 처리 방식은 [피벗 설정 필드](RULES-AND-STAGES.md#피벗-게임-데이터)를 참고한다.
 

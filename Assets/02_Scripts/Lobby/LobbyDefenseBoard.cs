@@ -19,10 +19,10 @@ internal sealed class LobbyDefenseBoard
     private const int RechargeSeconds = 6;
 
     /// <summary><paramref name="trap"/>의 방어 보너스를 반영한 마비 지속 시간을 구한다.</summary>
-    internal static int GetStunSeconds(LobbyCard trap) => StunSeconds + trap.Defense / 5;
+    internal static int GetStunSeconds(LobbyCard trap) => StunSeconds + (trap.Defense + trap.DefenseGrowth) / 5;
 
     /// <summary><paramref name="trap"/>의 체력 보너스를 반영한 재충전 시간을 구한다.</summary>
-    internal static int GetRechargeSeconds(LobbyCard trap) => RechargeSeconds - trap.Health / 5;
+    internal static int GetRechargeSeconds(LobbyCard trap) => Math.Max(1, RechargeSeconds - (trap.Health + trap.HealthGrowth) / 5);
     /// <summary>빈 땅, 공격 유닛, 길막 유닛, 통과 가능한 트랩을 구분한다.</summary>
     internal enum Piece { Empty, Archer, Wall, Trap }
     /// <summary>스테이지 편성에서 체력과 봉쇄 공격력이 다른 세 종류의 적을 구분한다.</summary>
@@ -78,13 +78,23 @@ internal sealed class LobbyDefenseBoard
         return true;
     }
 
-    /// <summary>카드, 골드, 방어 배치와 진행 중인 적을 한 번에 저장한다.</summary>
+    /// <summary>카드 종류의 고정 식별자와 전용 일반 별의 모래 잔액을 저장한다.</summary>
+    [Serializable]
+    internal sealed class SandBalance
+    {
+        public string UnitKey;
+        public int Amount;
+    }
+
+    /// <summary>카드와 성장 재료, 골드, 방어 배치와 진행 중인 적을 한 번에 저장한다.</summary>
     [Serializable]
     internal sealed class Progress
     {
         private const int LegacyWidth = 100;
         public int Version = 2;
         public List<LobbyCard> Cards = new List<LobbyCard>();
+        public List<SandBalance> Sand = new List<SandBalance>();
+        public int GoldenSand;
         public List<Monster> Monsters = new List<Monster>();
         public int Gold;
         public bool HasAwayBaseline;
@@ -106,6 +116,23 @@ internal sealed class LobbyDefenseBoard
         /// <summary>저장 좌표를 검증하고 100열 저장본을 처음 열 때만 현재 전장으로 옮긴다.</summary>
         internal bool TryRestoreLayout()
         {
+            // 성장 기능 이전 저장본에는 모래 목록이 없다.
+            if (Sand == null)
+            {
+                Sand = new List<SandBalance>();
+            }
+            if (GoldenSand < 0)
+            {
+                return false;
+            }
+            HashSet<string> keys = new HashSet<string>();
+            foreach (SandBalance balance in Sand)
+            {
+                if (balance == null || string.IsNullOrEmpty(balance.UnitKey) || balance.Amount < 0 || !keys.Add(balance.UnitKey))
+                {
+                    return false;
+                }
+            }
             if (Version == 2)
             {
                 return ValidLayout(Width);
@@ -174,6 +201,9 @@ internal sealed class LobbyDefenseBoard
             {
                 if (card == null || !card.ResolveUnit() ||
                     card.Attack < 0 || card.Attack > 10 || card.Defense < 0 || card.Defense > 10 || card.Health < 0 || card.Health > 10 ||
+                    card.AttackGrowth < 0 || card.AttackGrowth > int.MaxValue - card.Unit.BaseAttack - card.Attack ||
+                    card.DefenseGrowth < 0 || card.DefenseGrowth > int.MaxValue - card.Unit.BaseDefense - card.Defense ||
+                    card.HealthGrowth < 0 || card.HealthGrowth > int.MaxValue - card.Unit.BaseHealth - card.Health ||
                     card.Cell < -1 || card.Cell >= width * Height || card.Cell == entrance || card.Cell == exit)
                 {
                     return false;
@@ -443,6 +473,134 @@ internal sealed class LobbyDefenseBoard
         }
         Save.Gold -= DrawCost;
         return AddCard(_random.Next(0, LobbyUnit.Catalog.Count));
+    }
+
+    /// <summary><paramref name="unitKey"/>에 대응하는 일반 모래 저장 항목을 찾는다.</summary>
+    private SandBalance FindSand(string unitKey)
+    {
+        foreach (SandBalance balance in Save.Sand)
+        {
+            if (balance.UnitKey == unitKey)
+            {
+                return balance;
+            }
+        }
+        return null;
+    }
+
+    /// <summary><paramref name="card"/> 종류의 일반 별의 모래 잔액을 반환한다.</summary>
+    internal int SandFor(LobbyCard card)
+    {
+        SandBalance balance = FindSand(card.Unit.Key);
+        return balance == null ? 0 : balance.Amount;
+    }
+
+    /// <summary><paramref name="card"/>를 분해할 수 없으면 화면에 표시할 사유를 반환한다.</summary>
+    internal string SalvageRestriction(LobbyCard card)
+    {
+        if (card == null || !Save.Cards.Contains(card))
+        {
+            return "보유 카드가 아닙니다.";
+        }
+        if (Save.Cards.Count <= 1)
+        {
+            return "마지막 보유 카드 한 장은 남겨야 합니다.";
+        }
+        if (card.Cell >= 0)
+        {
+            return "전장에서 회수한 뒤 분해할 수 있습니다.";
+        }
+        if (SandFor(card) > int.MaxValue - card.SalvageSand)
+        {
+            return "일반 모래 보유 한도에 도달했습니다.";
+        }
+        return null;
+    }
+
+    /// <summary>미배치 <paramref name="card"/> 한 장을 제거하고 같은 종류의 일반 모래를 지급한다.</summary>
+    internal bool TrySalvage(LobbyCard card)
+    {
+        if (SalvageRestriction(card) != null)
+        {
+            return false;
+        }
+        SandBalance balance = FindSand(card.Unit.Key);
+        if (balance == null)
+        {
+            balance = new SandBalance { UnitKey = card.Unit.Key };
+            Save.Sand.Add(balance);
+        }
+        Save.Cards.Remove(card);
+        balance.Amount += card.SalvageSand;
+        RosterVersion++;
+        return true;
+    }
+
+    /// <summary><paramref name="card"/>의 <paramref name="stat"/>을 강화할 때 <paramref name="useGolden"/> 선택에 따른 일반·황금 비용을
+    /// <paramref name="normalCost"/>·<paramref name="goldenCost"/>로 전달하고, 확정할 수 없으면 사유를 반환한다.</summary>
+    internal string QuoteUpgrade(LobbyCard card, LobbyCard.Stat stat, bool useGolden, out int normalCost, out int goldenCost)
+    {
+        normalCost = 0;
+        goldenCost = 0;
+        if (card == null || !Save.Cards.Contains(card))
+        {
+            return "보유 카드가 아닙니다.";
+        }
+        if (card.GrowthPoints(stat) >= card.GrowthLimit)
+        {
+            return "이 능력치의 강화 상한에 도달했습니다.";
+        }
+        int cost = LobbyUnit.Growth.UpgradeCost;
+        int normal = SandFor(card);
+        normalCost = cost;
+        if (normal >= cost)
+        {
+            return null;
+        }
+        if (!useGolden)
+        {
+            return "일반 모래가 부족합니다.";
+        }
+        normalCost = normal;
+        goldenCost = cost - normal;
+        return Save.GoldenSand < goldenCost ? "황금 모래가 부족합니다." : null;
+    }
+
+    /// <summary><paramref name="card"/>의 <paramref name="stat"/>을 1 올리고 <paramref name="useGolden"/> 선택대로 재료를 차감한다.</summary>
+    internal bool TryUpgrade(LobbyCard card, LobbyCard.Stat stat, bool useGolden)
+    {
+        if (QuoteUpgrade(card, stat, useGolden, out int normalCost, out int goldenCost) != null)
+        {
+            return false;
+        }
+        if (normalCost > 0)
+        {
+            FindSand(card.Unit.Key).Amount -= normalCost;
+        }
+        Save.GoldenSand -= goldenCost;
+        switch (stat)
+        {
+            case LobbyCard.Stat.Attack:
+                card.AttackGrowth++;
+                break;
+            case LobbyCard.Stat.Defense:
+                card.DefenseGrowth++;
+                break;
+            case LobbyCard.Stat.Health:
+                card.HealthGrowth++;
+                if (card.Cell >= 0)
+                {
+                    card.RemainingHealth++;
+                    if (card.Unit.Role == Piece.Trap)
+                    {
+                        long nextReady = (long)Seconds + GetRechargeSeconds(card);
+                        card.ReadyAt = (int)Math.Min(card.ReadyAt, nextReady);
+                    }
+                }
+                break;
+        }
+        RosterVersion++;
+        return true;
     }
 
     /// <summary><paramref name="kind"/> 캐릭터의 세 능력치를 각각 뽑아 새 카드에 보관한다.</summary>
@@ -800,7 +958,7 @@ internal sealed class LobbyDefenseBoard
             if (!monster.Ghost && piece == Piece.Trap && IsCharged(next))
             {
                 LobbyCard trap = _lineup[next];
-                // 기절 연장과 재충전 단축은 각각 그 카드의 방어·체력 뽑기 보너스에 따른다.
+                // 기절 연장과 재충전 단축에는 그 장의 방어·체력 보너스와 강화 점수를 함께 쓴다.
                 monster.Stun = GetStunSeconds(trap);
                 trap.ReadyAt = Seconds + GetRechargeSeconds(trap);
                 if (Damage(monster, trap.TotalAttack))

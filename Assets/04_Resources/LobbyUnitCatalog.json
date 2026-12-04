@@ -1,4 +1,5 @@
 {
+  "growth": {"SandPerGrade": 1, "UpgradeCost": 2, "CapPerGrade": 3},
   "units": [
     {"id": "FoxSpark", "name": "불꽃여우", "role": "Archer"},
     {"id": "CatFrost", "name": "서리고양이", "role": "Archer"},

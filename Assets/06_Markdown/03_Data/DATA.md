@@ -4,7 +4,7 @@
 
 ## 데이터 흐름
 
-- 로비는 [유닛 명단](../../04_Resources/LobbyUnitCatalog.json)을 주소 `LobbyUnitCatalog`로 읽고 각 행을 [유닛 정의](../../02_Scripts/Lobby/LobbyUnit.cs)에 연결한다. 종류별 기본값과 저장된 카드 보너스의 관계는 [카드 사양서](../../../docs/LOBBY-CARDS.md)에 있다.
+- 로비는 [유닛 명단](../../04_Resources/LobbyUnitCatalog.json)을 주소 `LobbyUnitCatalog`로 읽고 각 행을 [유닛 정의](../../02_Scripts/Lobby/LobbyUnit.cs)에 연결한다. 같은 JSON의 `growth`는 분해 보상·강화 비용·상한을 정의한다. 종류별 기본값과 뽑기·강화 점수의 관계는 [카드 사양서](../../../docs/LOBBY-CARDS.md)에 있다.
 - [StageInjection](../../02_Scripts/StageMapTool/StageInjection.cs)의 `MakeGameSpec(ruleAddress, stageAddress, mode)`는 규칙과 스테이지 주소를 받아 `GameSpec`을 구성한다. `mode`의 기본값은 Stage이며 대전은 Battle을 지정한다.
 - `MakeGameSpec(ruleAddress, puzzleType, stageId)`는 모드와 번호로 `StageStorage`에 스테이지를 요청한다. `MakeGameSpecFromData`는 맵 툴에서 정규화한 편집 데이터를 메모리로 주입한다.
 - 성공한 `GameSpec`은 `GetGameSpec()`로 인게임 컨트롤러에 전달한다. 로드 또는 검증 실패 시 반환값과 오류 로그를 확인한다.

@@ -259,6 +259,34 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         return drawn;
     }
 
+    /// <summary><paramref name="card"/> 분해에 성공하면 카드 제거와 모래 지급을 한 저장본에 기록한다.</summary>
+    internal bool SalvageCard(LobbyCard card)
+    {
+        if (!_session.TrySalvage(card))
+        {
+            return false;
+        }
+        if (_selectedCard == card)
+        {
+            _selectedCard = null;
+        }
+        SaveProgress();
+        Refresh();
+        return true;
+    }
+
+    /// <summary><paramref name="card"/>의 <paramref name="stat"/> 강화에 성공하면 <paramref name="useGolden"/> 선택에 따른 지출과 상승값을 함께 저장한다.</summary>
+    internal bool UpgradeCard(LobbyCard card, LobbyCard.Stat stat, bool useGolden)
+    {
+        if (!_session.TryUpgrade(card, stat, useGolden))
+        {
+            return false;
+        }
+        SaveProgress();
+        Refresh();
+        return true;
+    }
+
     /// <summary><paramref name="visible"/>에 맞게 전장의 그리기와 입력을 바꾸고 전투 시간은 계속 진행한다.</summary>
     internal void ShowField(bool visible)
     {
