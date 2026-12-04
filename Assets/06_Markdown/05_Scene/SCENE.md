@@ -8,8 +8,8 @@
 
 | 찾는 콘텐츠 | 담당 C# 파일 | 주요 메서드·타입·멤버 |
 |---|---|---|
-| SharedScene 로드·씬 전환·플레이어 종료 정리 | [Main.cs](../../02_Scripts/Manager/Main.cs) | `SceneEnum`, `AutoCreate`, `MoveScene`, `CoMoveScene`, `IsMovingScene`, `OnApplicationQuit` |
-| 타이틀의 젤리 성·로고 연출과 로비 진입 | [TitleMain.cs](../../02_Scripts/Title/TitleMain.cs) | `Start`, `ShowCastle` |
+| SharedScene 로드·빌드 환경 확인·씬 전환·플레이어 종료 정리 | [Main.cs](../../02_Scripts/Manager/Main.cs) | `SceneEnum`, `AutoCreate`, `ReadBuildEnvironment`, `MoveScene`, `CoMoveScene`, `IsMovingScene`, `OnApplicationQuit` |
+| 타이틀 첫 화면·텍스트 로고 연출·로딩 진입 | [TitleMain.cs](../../02_Scripts/Title/TitleMain.cs) | `OnEnable`, `SetOpeningCameraColor`, `Start`, `OnDisable` |
 | 로비 튜토리얼·대전 진입 | [LobbyMain.cs](../../02_Scripts/Lobby/LobbyMain.cs) | `OnClickPlay`, `PrepareBattle` |
 | 에셋 로딩 요청 공유·캐시·해제 | [AssetManager.cs](../../02_Scripts/Manager/AssetManager.cs) | `AssetArguments`, `LoadAsset`, `LoadAssetAsync`, `MarkPersistent`, `ReleaseAll` |
 | 오브젝트 풀 대여·반환·씬 전환 시 정리 | [PoolManager.cs](../../02_Scripts/Manager/PoolManager.cs) | `Get`, `Release`, `ClearIfCreated`, `Clear` |
@@ -26,8 +26,8 @@
 | 씬 | 역할 | 메인 스크립트 |
 |----|------|-------------|
 | SharedScene | 영구 상주 (매니저, 카메라, EventSystem) | Main.cs |
-| [TitleScene](../../01_Scenes/TitleScene.unity) | 짙은 청록 바탕에 메인 탭의 젤리 성과 크림색·민트색 로고를 표시한 뒤 로비로 이동 | TitleMain.cs |
-| [LoadingScene](../../01_Scenes/LoadingScene.unity) | 씬이 바뀌는 동안 같은 청록 바탕의 오버레이에 ‘불러오는 중…’을 표시 | — |
+| [TitleScene](../../01_Scenes/TitleScene.unity) | 짙은 초록 바탕에 텍스트 로고를 표시하는 동안 실행 환경 확인 | TitleMain.cs |
+| [LoadingScene](../../01_Scenes/LoadingScene.unity) | 청록 바탕에 내장 스프라이트와 ‘불러오는 중…’을 표시 | — |
 | LobbyScene | 방어 전장·하단 탭을 구성하고 플레이 입력으로 퍼즐 진입 준비 | LobbyMain.cs |
 | GameScene | 인게임 퍼즐 플레이 | PuzzleGameController.cs, ReplayController.cs |
 | ToolScene | 스테이지 맵 편집 도구 (에디터 전용) | StageMapToolController.cs |
@@ -39,7 +39,7 @@
 - Active Scene으로 설정 → 다른 씬의 언로드 보장.
 
 ### 에디터에서 시작할 씬
-- 전체 흐름을 확인하려면 `TitleScene`에서 Play를 누른다. `Main.AutoCreate()`는 현재 씬에 `Main`이 없으면 `SharedScene`을 추가 로드한다. 타이틀에서 로비로 이동하는 호출은 `TitleMain.Start()`의 CI 연출 끝에 있다.
+- 전체 흐름을 확인하려면 `TitleScene`에서 Play를 누른다. `Main.AutoCreate()`가 공용 씬을 열고, 콘솔의 `[시작 환경]`에서 빌드 종류·플랫폼·앱 버전을 확인할 수 있다.
 
 ### 포함 오브젝트
 - Main이 씬 전환을 관리하고 CameraController가 중복 카메라를 제거한다.
@@ -152,7 +152,7 @@ Main.MoveScene(preScene, nextScene)
 
 ### TitleScene
 
-`TitleMain.Start()`가 `LobbyNavigation` 아틀라스를 비동기로 요청하고, `ShowCastle`이 세 번째 칸의 성을 로고 위에 표시한다. 로고 ‘NEVER LAND’는 1초 동안 서서히 나타나고 1초 더 머문 뒤 `Main.MoveScene(TitleScene, LobbyScene)`을 호출한다.
+`Main.Awake()`가 로컬 빌드 환경을 설정한다. 타이틀 카메라와 공용 카메라의 첫 배경은 검정이다. 에디터에서는 첫 그리기 전에 배경·글꼴 셰이더를 준비한다. `TitleMain.Start()`가 1초 동안 배경과 로고를 밝힌 뒤 1초 유지한다. 공용 매니저가 준비되면 로비로 이동하며 타이틀이 닫힐 때 공용 카메라의 배경색을 복원한다.
 
 ### LobbyScene
 

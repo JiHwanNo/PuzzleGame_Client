@@ -28,6 +28,10 @@ public class Main : MonoBehaviour
     /// <summary> 현재 씬 전환이 완료되기를 기다리는 중인지 반환합니다. </summary>
     internal bool IsMovingScene => _isMovingScene;
 
+    internal RuntimePlatform BuildPlatform { get; private set; }
+    internal string BuildVersion { get; private set; }
+    internal string BuildKind { get; private set; }
+
     private const string AwayClockKey = "Lobby.AwayClock.v1";
     private AwayClock _awayClock;
     private bool _paused;
@@ -96,6 +100,7 @@ public class Main : MonoBehaviour
             return;
         }
 
+        ReadBuildEnvironment();
         _instance = this;
         LoadAwayClock();
         DontDestroyOnLoad(gameObject);
@@ -107,6 +112,22 @@ public class Main : MonoBehaviour
         CleanupAllLoadedScenes();
     }
 
+
+    /// <summary>실행 중인 앱의 플랫폼·버전·빌드 종류를 읽어 이번 세션에 보관한다.</summary>
+    private void ReadBuildEnvironment()
+    {
+        BuildPlatform = Application.platform;
+        BuildVersion = Application.version;
+        if (Application.isEditor)
+        {
+            BuildKind = "Editor";
+        }
+        else
+        {
+            BuildKind = Debug.isDebugBuild ? "Development" : "Release";
+        }
+        Debug.Log($"[시작 환경] {BuildKind} / {BuildPlatform} / {BuildVersion}");
+    }
 
     /// <summary>
     /// SharedScene 로드 완료 시 Active Scene으로 설정합니다.
