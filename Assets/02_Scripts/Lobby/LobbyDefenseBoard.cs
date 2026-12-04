@@ -709,6 +709,30 @@ internal sealed class LobbyDefenseBoard
         return _preview[Entrance];
     }
 
+    /// <summary><paramref name="cell"/>에 놓을 <paramref name="card"/>의 예상 경로 길이를 반환하고,
+    /// 첫 사수 배치에서 쏠 수 있는 경로 칸 수를 <paramref name="attackCells"/>에 기록한다. 안내 대상 밖이면 -1이다.</summary>
+    internal int PreviewCard(int cell, LobbyCard card, out int attackCells)
+    {
+        int length = Preview(cell, card.Unit.Role);
+        attackCells = -1;
+        if (Started || length < 0 || card.Unit.Role != Piece.Archer)
+        {
+            return length;
+        }
+        attackCells = 0;
+        // 출구에 들어선 일반 적은 사격 전에 돌파 처리되므로 입구부터 출구 직전까지만 센다.
+        int target = Entrance;
+        for (int step = 0; step < length; step++)
+        {
+            if (Separation(cell, target) <= card.Unit.AttackRange)
+            {
+                attackCells++;
+            }
+            target = Next(target, true);
+        }
+        return length;
+    }
+
     /// <summary>인벤토리의 미배치 <paramref name="card"/>를 <paramref name="cell"/>에 놓고 첫 배치 때 방어를 시작한다.</summary>
     internal bool PlaceCard(int cell, LobbyCard card)
     {
