@@ -301,13 +301,13 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
     {
         RectTransform header = Element("StageHeader", _world.transform, 0, 410, FieldWidth + 8, 110);
         _stageHeader = header;
-        RectTransform stage = Panel("StagePlate", header, -238, 0, 265, 100, DeepTeal).rectTransform;
-        _summary = Label(Element("Stage", stage, 0, 15, 220, 47), 34);
+        RectTransform stage = Panel("StagePlate", header, -112, 0, 510, 100, DeepTeal).rectTransform;
+        _summary = Label(Element("Stage", stage, 0, 17, 460, 44), 30);
         _summary.alignment = TextAlignmentOptions.MidlineLeft;
         _summary.fontStyle = FontStyles.Bold;
-        _stageButton = MakeButton(header, "다음 스테이지", 0, 206, 66, Honey, Cocoa, StartStage);
+        _stageButton = MakeButton(header, "다음 스테이지", 260, 206, 66, Honey, Cocoa, StartStage);
         _stageAction = _stageButton.GetComponentInChildren<TMP_Text>();
-        _waveTime = Label(Element("WaveTimer", stage, 0, -23, 220, 32), 21);
+        _waveTime = Label(Element("WaveTimer", stage, 0, -23, 460, 33), 22);
         _waveTime.alignment = TextAlignmentOptions.MidlineLeft;
         _waveTime.color = Mint;
         BuildPlacementButton();
@@ -688,12 +688,13 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
             return;
         }
         bool finished = _session.Finished;
+        int wave = _session.Wave;
         while (_elapsed >= 1f)
         {
             _elapsed -= 1f;
             _session.Tick();
         }
-        if (!finished && _session.Finished)
+        if ((!finished && _session.Finished) || wave != _session.Wave)
         {
             SaveProgress();
         }
@@ -799,21 +800,35 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         SetVerticesDirty();
     }
 
-    /// <summary>스테이지명 옆에 진행 버튼과 다음 소환 시점을 표시한다.</summary>
+    /// <summary>웨이브와 남은 시간 또는 종료 사유·최초 보상을 표시하고 결과에 맞는 진행 버튼을 연다.</summary>
     private void RefreshStageControls()
     {
         string timer = "첫 카드 배치 대기";
-        if (_session.Finished)
+        if (_session.Cleared)
         {
-            timer = _session.Cleared ? "방어 완료" : $"돌파 {_session.Save.Escaped}기";
+            timer = "방어 완료";
+            if (_session.Save.AwardedGold > 0)
+            {
+                timer += $"  ·  최초 보상 +{_session.Save.AwardedGold} 골드";
+            }
+        }
+        else if (_session.Finished)
+        {
+            timer = _session.Save.Result == LobbyDefenseBoard.StageResult.Breached ? "방어 실패  ·  적 돌파" : "방어 실패  ·  시간 초과";
         }
         else if (_session.Started)
         {
-            timer = _session.SpawnsFinished ? "남은 적 방어" : $"다음 소환 {_session.NextSpawn}초";
+            string spawn = _session.SpawnsFinished ? "남은 적 방어" : $"다음 소환 {_session.NextSpawn}초";
+            int seconds = _session.RemainingTime;
+            timer = $"남은 시간 {seconds / 60}:{seconds % 60:00}  ·  {spawn}";
         }
         _stageButton.gameObject.SetActive(_session.Finished);
         _stageAction.text = _session.Cleared ? "다음 스테이지" : "다시 도전";
         _summary.text = $"스테이지 {_session.Stage}";
+        if (_session.Started)
+        {
+            _summary.text += $"  ·  웨이브 {_session.Wave}/{_session.WaveCount}";
+        }
         _waveTime.text = timer;
     }
 

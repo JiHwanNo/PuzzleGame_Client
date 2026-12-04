@@ -26,12 +26,18 @@ internal sealed class LobbyDefenseBoard
     /// <summary>스테이지 편성에서 체력과 봉쇄 공격력이 다른 세 종류의 적을 구분한다.</summary>
     internal enum EnemyKind { Scout, Soldier, Guard }
 
-    /// <summary>한 스테이지에 출현할 적의 순서와 소환 간격을 지정한다.</summary>
+    /// <summary>진행 중인 방어와 이번 도전의 종료 사유를 구분한다.</summary>
+    internal enum StageResult { Active, Breached, TimedOut, Cleared }
+
+    /// <summary>한 스테이지의 적 순서, 웨이브 크기, 제한 시간과 최초 보상을 지정한다.</summary>
     [Serializable]
     internal sealed class StagePlan
     {
         public int Interval;
         public EnemyKind[] Enemies;
+        public int WaveSize = 3;
+        public int TimeLimit = 60;
+        public int FirstClearGold = 15;
 
         /// <summary><paramref name="interval"/>초마다 <paramref name="enemies"/>의 다음 적을 소환하는 편성을 만든다.</summary>
         public StagePlan(int interval, params EnemyKind[] enemies)
@@ -61,7 +67,8 @@ internal sealed class LobbyDefenseBoard
         }
         foreach (StagePlan plan in plans)
         {
-            if (plan == null || plan.Interval <= 0 || plan.Enemies == null || plan.Enemies.Length == 0)
+            if (plan == null || plan.Interval <= 0 || plan.Enemies == null || plan.Enemies.Length == 0 ||
+                plan.WaveSize < 1 || plan.TimeLimit < 1 || plan.FirstClearGold < 0)
             {
                 return false;
             }
@@ -82,6 +89,11 @@ internal sealed class LobbyDefenseBoard
         public int Spawned;
         public int Escaped;
         public int StageTime;
+        public bool HasWaveProgress;
+        public int LastSpawnTime;
+        public int HighestClearedStage;
+        public int AwardedGold;
+        public StageResult Result;
         public int Seconds;
         public bool Started;
 
@@ -180,7 +192,39 @@ internal sealed class LobbyDefenseBoard
                     regular++;
                 }
             }
-            return regular <= Spawned - Escaped;
+            return regular <= Spawned - Escaped && ValidWaveProgress(regular);
+        }
+
+        /// <summary><paramref name="livingEnemies"/>와 저장한 웨이브 결과·보상·소환 시각이 일치하는지 검사한다.</summary>
+        private bool ValidWaveProgress(int livingEnemies)
+        {
+            if (!HasWaveProgress)
+            {
+                return true;
+            }
+            if (LastSpawnTime < 0 || LastSpawnTime > StageTime || HighestClearedStage < 0 || AwardedGold < 0)
+            {
+                return false;
+            }
+            if (Result == StageResult.Active)
+            {
+                return Escaped == 0 && AwardedGold == 0 && (Started || Spawned == 0);
+            }
+            if (!Started || Spawned == 0 || livingEnemies != 0)
+            {
+                return false;
+            }
+            switch (Result)
+            {
+                case StageResult.Cleared:
+                    return Escaped == 0 && HighestClearedStage >= Stage;
+                case StageResult.Breached:
+                    return Escaped > 0 && AwardedGold == 0;
+                case StageResult.TimedOut:
+                    return Escaped == 0 && AwardedGold == 0;
+                default:
+                    return false;
+            }
         }
     }
 
@@ -231,10 +275,14 @@ internal sealed class LobbyDefenseBoard
     public int Gold => Save.Gold;
     public int Stage => Save.Stage;
     public bool Started => Save.Started;
-    public int NextSpawn => CurrentPlan.Interval - Save.StageTime % CurrentPlan.Interval;
-    public bool SpawnsFinished => Save.Spawned >= CurrentPlan.Enemies.Length;
-    public bool Finished => Started && SpawnsFinished && _regularCount == 0;
-    public bool Cleared => Finished && Save.Escaped == 0;
+    private int EnemyCount => CurrentPlan.Enemies.Length + Stage - 1;
+    public int Wave => Cleared ? WaveCount : 1 + Math.Max(0, Save.Spawned - 1) / CurrentPlan.WaveSize;
+    public int WaveCount => 1 + (EnemyCount - 1) / CurrentPlan.WaveSize;
+    public int RemainingTime => Math.Max(0, CurrentPlan.TimeLimit + (Stage - 1) * CurrentPlan.Interval - Save.StageTime);
+    public int NextSpawn => Math.Max(0, CurrentPlan.Interval - (Save.StageTime - Save.LastSpawnTime));
+    public bool SpawnsFinished => Save.Spawned >= EnemyCount || (Save.Spawned > 0 && Save.Spawned % CurrentPlan.WaveSize == 0);
+    public bool Finished => Save.Result != StageResult.Active;
+    public bool Cleared => Save.Result == StageResult.Cleared;
     public int RouteLength => _distance[Entrance];
     public bool PreviewSiege { get; private set; }
     public int Seconds => Save.Seconds;
@@ -265,7 +313,7 @@ internal sealed class LobbyDefenseBoard
         _random = new PuzzleRandom(seed);
         if (saved == null)
         {
-            Save = new Progress();
+            Save = new Progress { HasWaveProgress = true };
             AddCard(0);
             AddCard(1);
             AddCard(2);
@@ -290,7 +338,52 @@ internal sealed class LobbyDefenseBoard
                 }
             }
         }
+        if (!Save.HasWaveProgress)
+        {
+            RestoreLegacyAttempt();
+        }
         FindDistances(_distance, -1);
+    }
+
+    /// <summary>웨이브 도입 전 기록의 소환 수와 정산된 골드를 유지하고 현재 판의 결과를 한 번 변환한다.</summary>
+    private void RestoreLegacyAttempt()
+    {
+        Save.HasWaveProgress = true;
+        Save.HighestClearedStage = Stage - 1;
+        Save.LastSpawnTime = Save.StageTime - Save.StageTime % CurrentPlan.Interval;
+        if (Save.Escaped > 0)
+        {
+            FinishAttempt(StageResult.Breached);
+        }
+        else if (Started && Save.Spawned >= CurrentPlan.Enemies.Length && _regularCount == 0)
+        {
+            FinishAttempt(StageResult.Cleared);
+        }
+        else if (Started && RemainingTime == 0)
+        {
+            // 제한 시간이 없던 저장본에는 지난 시간만으로 패배를 부여하지 않는다.
+            Save.StageTime = 0;
+            Save.LastSpawnTime = 0;
+        }
+    }
+
+    /// <summary><paramref name="result"/>로 도전을 끝내고 최고 단계 갱신과 최초 보상을 같은 저장 상태에 반영한다.</summary>
+    private void FinishAttempt(StageResult result)
+    {
+        Save.Result = result;
+        if (result == StageResult.Cleared)
+        {
+            if (Stage > Save.HighestClearedStage)
+            {
+                Save.HighestClearedStage = Stage;
+                Save.AwardedGold = CurrentPlan.FirstClearGold;
+                Save.Gold += Save.AwardedGold;
+            }
+            return;
+        }
+        // 돌파 또는 시간 초과 이후에는 남은 스테이지 적이 추가 피해나 골드를 발생시키지 않는다.
+        Save.Monsters.RemoveAll(monster => !monster.Ghost);
+        _regularCount = 0;
     }
 
     /// <summary>골드가 충분하면 무작위 캐릭터 카드 한 장을 뽑아 인벤토리에 넣는다.</summary>
@@ -323,12 +416,13 @@ internal sealed class LobbyDefenseBoard
     /// <summary>현재 스테이지의 편성에서 다음 적을 입구에 소환한다.</summary>
     private void SpawnMonster()
     {
-        EnemyKind kind = CurrentPlan.Enemies[Save.Spawned];
+        EnemyKind kind = CurrentPlan.Enemies[Save.Spawned % CurrentPlan.Enemies.Length];
         int cycle = (Stage - 1) / _stages.Length;
         int health = 12 + (int)kind * 6 + cycle * 4;
         Save.Monsters.Add(new Monster { Kind = kind, Health = health, MaxHealth = health });
         _regularCount++;
         Save.Spawned++;
+        Save.LastSpawnTime = Save.StageTime;
     }
 
     /// <summary>클리어한 스테이지를 넘기거나 돌파당한 스테이지에 다시 도전한다.</summary>
@@ -342,6 +436,8 @@ internal sealed class LobbyDefenseBoard
         {
             Save.Stage++;
         }
+        Save.Result = StageResult.Active;
+        Save.AwardedGold = 0;
         Save.Escaped = 0;
         Save.StageTime = 0;
         Save.Spawned = 0;
@@ -556,6 +652,10 @@ internal sealed class LobbyDefenseBoard
         }
         _defeated.Clear();
         Save.Seconds++;
+        if (!Finished)
+        {
+            Save.StageTime++;
+        }
         AdvanceMonsters();
         if (Seconds % 5 == 0)
         {
@@ -565,8 +665,7 @@ internal sealed class LobbyDefenseBoard
         {
             return;
         }
-        Save.StageTime++;
-        if (!SpawnsFinished && Save.StageTime % CurrentPlan.Interval == 0)
+        if (!SpawnsFinished && NextSpawn == 0)
         {
             SpawnMonster();
         }
@@ -576,6 +675,24 @@ internal sealed class LobbyDefenseBoard
             {
                 Attack(card.Cell);
             }
+        }
+        ResolveWave();
+    }
+
+    /// <summary>마지막 초의 처치를 반영한 뒤 제한 시간과 다음 웨이브의 첫 소환을 판정한다.</summary>
+    private void ResolveWave()
+    {
+        if (_regularCount == 0 && Save.Spawned >= EnemyCount)
+        {
+            FinishAttempt(StageResult.Cleared);
+        }
+        else if (RemainingTime == 0)
+        {
+            FinishAttempt(StageResult.TimedOut);
+        }
+        else if (_regularCount == 0 && SpawnsFinished)
+        {
+            SpawnMonster();
         }
     }
 
@@ -653,8 +770,9 @@ internal sealed class LobbyDefenseBoard
                 }
                 else
                 {
-                    _regularCount--;
                     Save.Escaped++;
+                    FinishAttempt(StageResult.Breached);
+                    return;
                 }
                 Save.Monsters.RemoveAt(i);
                 i--;
