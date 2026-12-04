@@ -40,6 +40,7 @@ internal sealed partial class LobbyNavigation
     private LobbyCard _detailCard;
     private int _detailCell;
     private Button _detailPlace;
+    private TMP_Text _detailPlaceText;
     private RectTransform _growthOverlay;
     private RectTransform _growthPanel;
     private TMP_Text _growthTitle;
@@ -751,7 +752,8 @@ internal sealed partial class LobbyNavigation
         Button upgrade = CardButton(controls, "Upgrade", "강화", new Rect(.475f, .04f, .20f, .077f), 26, Mint);
         upgrade.onClick.AddListener(() => OpenGrowth(false));
         _detailPlace = CardButton(controls, "Place", "배치하기", new Rect(.69f, .04f, .255f, .077f), 27, Lemon);
-        _detailPlace.onClick.AddListener(() => CloseCardDetail(true));
+        _detailPlaceText = _detailPlace.GetComponentInChildren<TMP_Text>();
+        _detailPlace.onClick.AddListener(ChangeCardPlacement);
         BuildGrowthOverlay(overlay);
         _detailPanel.SetActive(false);
     }
@@ -1060,7 +1062,8 @@ internal sealed partial class LobbyNavigation
     /// <summary>상세 카드와 보유 상태를 동기화하고 확대·축소가 끝난 시점에 입력 또는 배치 동작을 연결한다.</summary>
     private void UpdateCardDetail()
     {
-        if (_detailCard.Cell != _detailCell)
+        bool canChangePlacement = _detailCard.Cell < 0 || _field.Board.Finished;
+        if (_detailCard.Cell != _detailCell || _detailPlace.interactable != canChangePlacement)
         {
             BindDetailState();
         }
@@ -1126,10 +1129,29 @@ internal sealed partial class LobbyNavigation
         _attackRow.Bind(unit.BaseAttack, _detailCard.Attack, _detailCard.AttackGrowth, _detailCard.TotalAttack, limit);
         _defenseRow.Bind(unit.BaseDefense, _detailCard.Defense, _detailCard.DefenseGrowth, _detailCard.TotalDefense, limit);
         _healthRow.Bind(unit.BaseHealth, _detailCard.Health, _detailCard.HealthGrowth, _detailCard.TotalHealth, limit);
-        _detailPlace.interactable = _detailCell < 0;
+        _detailPlace.interactable = _detailCell < 0 || _field.Board.Finished;
+        _detailPlaceText.text = "배치하기";
+        if (_detailCell >= 0)
+        {
+            _detailPlaceText.text = _field.Board.Finished ? "회수하기" : "전투 후 회수";
+        }
         if (_growthOverlay.gameObject.activeSelf)
         {
             RefreshGrowthPreview();
+        }
+    }
+
+    /// <summary>상세에서 미배치 카드는 전장 배치로 연결하고 배치된 카드는 회수 후 같은 장의 상세를 갱신한다.</summary>
+    private void ChangeCardPlacement()
+    {
+        if (_detailCell < 0)
+        {
+            CloseCardDetail(true);
+            return;
+        }
+        if (_field.RecallCard(_detailCard))
+        {
+            BindDetailState();
         }
     }
 

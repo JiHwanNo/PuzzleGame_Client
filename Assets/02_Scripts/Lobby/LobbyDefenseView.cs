@@ -259,6 +259,18 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         return drawn;
     }
 
+    /// <summary>정비 중 <paramref name="card"/>를 회수하면 빈 전장 칸과 보유 상태를 저장하고 표시한다.</summary>
+    internal bool RecallCard(LobbyCard card)
+    {
+        if (!_session.TryRecall(card))
+        {
+            return false;
+        }
+        SaveProgress();
+        Refresh();
+        return true;
+    }
+
     /// <summary><paramref name="card"/> 분해에 성공하면 카드 제거와 모래 지급을 한 저장본에 기록한다.</summary>
     internal bool SalvageCard(LobbyCard card)
     {

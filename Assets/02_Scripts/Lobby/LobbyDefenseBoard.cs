@@ -731,6 +731,22 @@ internal sealed class LobbyDefenseBoard
         return true;
     }
 
+    /// <summary>정비 중 배치한 <paramref name="card"/>를 보유 목록에 남기고 그 칸을 비워 이동 경로를 갱신한다.</summary>
+    internal bool TryRecall(LobbyCard card)
+    {
+        if (!Finished || card == null || card.Cell < 0 || card.Cell >= Count || _lineup[card.Cell] != card)
+        {
+            return false;
+        }
+        int cell = card.Cell;
+        _lineup[cell] = null;
+        _contacts[cell] = default;
+        card.Cell = -1;
+        RosterVersion++;
+        FindDistances(_distance, -1);
+        return true;
+    }
+
     /// <summary>정비 중 <paramref name="source"/>의 유닛을 <paramref name="cell"/>로 옮길 경로를 확인한다.</summary>
     public int PreviewMove(int source, int cell)
     {
