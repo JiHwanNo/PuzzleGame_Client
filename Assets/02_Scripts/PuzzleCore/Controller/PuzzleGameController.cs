@@ -163,7 +163,8 @@ public class PuzzleGameController : MonoBehaviour
         BuildHudSurfaces();
         if (replayData != null && replayController != null)
         {
-            replayController.Initialize(replayData);
+            GameSpec prepared = gameSpec.PlayerDefense != null ? gameSpec : null;
+            replayController.Initialize(replayData, prepared);
             StageInjection.Instance.SetReplayData(null); // 사용 후 초기화
         }
     }
@@ -369,9 +370,22 @@ public class PuzzleGameController : MonoBehaviour
         _lastDestroyed = objective.TotalDestroyedBlocks;
         if (_mode == GameMode.Battle)
         {
-            string title = _opponent == null ? "<b>튜토리얼 · 90초</b>\n첫 대전 기록을 남겨 보세요" :
-                "<b>90초 대전</b>\n상대 점수에 도전하세요";
-            _resultText.text = title + "\n" + _playHint;
+            string title = _opponent == null ? "<b>튜토리얼 · 90초</b>" : "<b>90초 대전</b>";
+            string detail = _opponent == null ? "첫 대전 기록을 남겨 보세요" : "상대 점수에 도전하세요";
+            GameSpec spec = StageInjection.Instance.GetGameSpec();
+            if (spec.PlayerDefense != null)
+            {
+                detail = $"내 방어선 {spec.PlayerDefense.Cards.Count}장";
+                if (spec.OpponentDefense != null)
+                {
+                    detail += $" · 상대 {spec.OpponentDefense.Cards.Count}장";
+                }
+                else if (_opponent != null)
+                {
+                    detail += " · 상대 배치 미기록";
+                }
+            }
+            _resultText.text = title + "\n" + detail + "\n" + _playHint;
             return;
         }
         StringBuilder hint = new StringBuilder(_playHint);
@@ -510,6 +524,9 @@ public class PuzzleGameController : MonoBehaviour
             ruleAddress = StageInjection.Instance.GetRuleAddress(),
             stageAddress = StageInjection.Instance.GetStageAddress(),
             stageJson = JsonUtility.ToJson(spec.stageData),
+            ruleFingerprint = spec.RuleFingerprint,
+            playerDefense = spec.PlayerDefense,
+            opponentDefense = spec.OpponentDefense,
             randomSeed = spec.randomSeed,
             inputs = _board.GetRecordedInputs(),
             inputEnds = _board.GetRecordedInputEnds(),

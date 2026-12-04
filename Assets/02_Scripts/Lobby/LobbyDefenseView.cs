@@ -26,6 +26,16 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
     private static readonly Color Cocoa = new Color32(95, 55, 19, 255);
     private static readonly Color Cream = new Color32(255, 251, 222, 255);
     private const string SaveKey = "Lobby.Defense.Cards.v1";
+    /// <summary>현재 로비에 열린 방어 보드에서 대전 진입 시점의 배치를 복사한다.</summary>
+    internal static Puzzle.Core.BattleDefenseSnapshot CaptureBattleDefense()
+    {
+        if (_session == null)
+        {
+            return null;
+        }
+        return _session.CaptureDefense();
+    }
+
     internal static bool HasSavedProgress => PlayerPrefs.HasKey(SaveKey);
     private Button _stageButton;
     private TMP_Text _stageAction;

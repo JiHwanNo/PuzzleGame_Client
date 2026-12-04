@@ -15,6 +15,12 @@ internal sealed class LobbyDefenseBoard
     public const int InvalidPlacement = -2;
     private const int StunSeconds = 2;
     private const int RechargeSeconds = 6;
+
+    /// <summary><paramref name="trap"/>의 방어 보너스를 반영한 마비 지속 시간을 구한다.</summary>
+    internal static int GetStunSeconds(LobbyCard trap) => StunSeconds + trap.Defense / 5;
+
+    /// <summary><paramref name="trap"/>의 체력 보너스를 반영한 재충전 시간을 구한다.</summary>
+    internal static int GetRechargeSeconds(LobbyCard trap) => RechargeSeconds - trap.Health / 5;
     /// <summary>빈 땅, 공격 유닛, 길막 유닛, 통과 가능한 트랩을 구분한다.</summary>
     internal enum Piece { Empty, Archer, Wall, Trap }
     /// <summary>스테이지 편성에서 체력과 봉쇄 공격력이 다른 세 종류의 적을 구분한다.</summary>
@@ -486,6 +492,46 @@ internal sealed class LobbyDefenseBoard
         }
     }
 
+    /// <summary>현재 거리표와 배치 카드의 전투 값을 경기 전용 복사본에 기록한다.</summary>
+    internal BattleDefenseSnapshot CaptureDefense()
+    {
+        BattleDefenseSnapshot field = new BattleDefenseSnapshot
+        {
+            Version = 1,
+            Width = Width,
+            Height = Height,
+            Entrance = Entrance,
+            Exit = Exit,
+            RouteLength = RouteLength,
+            Cards = new List<BattleDefenseSnapshot.PlacedCard>()
+        };
+        foreach (LobbyCard card in Save.Cards)
+        {
+            if (card.Cell < 0)
+            {
+                continue;
+            }
+            BattleDefenseSnapshot.PlacedCard placed = new BattleDefenseSnapshot.PlacedCard
+            {
+                UnitKey = card.Unit.Key,
+                Cell = card.Cell,
+                Attack = card.TotalAttack,
+                Defense = card.TotalDefense,
+                MaxHealth = card.TotalHealth,
+                RemainingHealth = card.RemainingHealth,
+                Range = card.Unit.AttackRange
+            };
+            if (card.Unit.Role == Piece.Trap)
+            {
+                placed.StunSeconds = GetStunSeconds(card);
+                placed.RechargeSeconds = GetRechargeSeconds(card);
+                placed.RemainingRechargeSeconds = Math.Max(0, card.ReadyAt - Seconds);
+            }
+            field.Cards.Add(placed);
+        }
+        return field;
+    }
+
     /// <summary><paramref name="cell"/>에서 <paramref name="preview"/>에 해당하는 최단 경로의 다음 칸을 구한다.</summary>
     public int Next(int cell, bool preview)
     {
@@ -590,8 +636,8 @@ internal sealed class LobbyDefenseBoard
             {
                 LobbyCard trap = _lineup[next];
                 // 기절 연장과 재충전 단축은 각각 그 카드의 방어·체력 뽑기 보너스에 따른다.
-                monster.Stun = StunSeconds + trap.Defense / 5;
-                trap.ReadyAt = Seconds + RechargeSeconds - trap.Health / 5;
+                monster.Stun = GetStunSeconds(trap);
+                trap.ReadyAt = Seconds + GetRechargeSeconds(trap);
                 if (Damage(monster, trap.TotalAttack))
                 {
                     i--;

@@ -45,6 +45,12 @@ public class LobbyMain : MonoBehaviour
             _statusText.text = "게임을 준비하지 못했습니다. 다시 시도해 주세요.";
             return;
         }
+        string warning = GetBlockadeWarning();
+        if (warning != null)
+        {
+            DomainManager.Instance.OpenPopup("PopupReady", popup => popup.GetComponent<PopupReady>().ShowBlockade(warning));
+            return;
+        }
         if (PlayerLives.TrySpend(now))
         {
             Main.Instance.MoveScene(SceneEnum.LobbyScene, SceneEnum.GameScene);
@@ -75,74 +81,92 @@ public class LobbyMain : MonoBehaviour
     /// <summary><paramref name="ruleAddress"/> 규칙 또는 null이면 모든 규칙의 최신 호환 기록을 찾고, 없으면 첫 기록을 준비한다.</summary>
     internal static bool PrepareBattle(string ruleAddress)
     {
-        ReplayData opponent = null;
-        GameSpec spec = null;
-        Dictionary<(string Rule, string Stage), GameSpec> candidateSpecs = new Dictionary<(string Rule, string Stage), GameSpec>();
+        BattleDefenseSnapshot playerDefense = LobbyDefenseView.CaptureBattleDefense();
+        if (playerDefense == null || !playerDefense.IsValid())
+        {
+            Debug.LogError("[LobbyMain] 현재 방어선 배치를 준비하지 못했습니다.");
+            return false;
+        }
+        Dictionary<string, GameSpec> rules = new Dictionary<string, GameSpec>();
         bool readable = TryGetReplayFiles(out string[] files);
         if (!readable && ruleAddress == null)
         {
             return false;
         }
-        if (readable)
+        for (int i = files.Length - 1; i >= 0; i--)
         {
-            for (int i = files.Length - 1; i >= 0; i--)
+            ReplayData candidate = ReplayStorage.Load(files[i]);
+            if (candidate == null || (ruleAddress != null && candidate.ruleAddress != ruleAddress) ||
+                candidate.mode != GameMode.Battle || candidate.timeLimit != GameSpec.BattleDurationSeconds)
             {
-                ReplayData candidate = ReplayStorage.Load(files[i]);
-                if (candidate == null || (ruleAddress != null && candidate.ruleAddress != ruleAddress) || !candidate.IsCompleteBattleRecord() ||
-                    candidate.comboRuleVersion != ReplayData.CurrentComboRuleVersion ||
-                    candidate.numericRuleVersion != ReplayData.CurrentNumericRuleVersion)
-                {
-                    continue;
-                }
-                (string Rule, string Stage) key = (candidate.ruleAddress, candidate.stageAddress);
-                if (!candidateSpecs.TryGetValue(key, out GameSpec candidateSpec))
-                {
-                    // 같은 주소의 기록이 많아도 이번 탐색에서는 데이터를 한 번만 파싱합니다.
-                    bool loaded = StageInjection.Instance.MakeGameSpec(candidate.ruleAddress, candidate.stageAddress, GameMode.Battle);
-                    candidateSpec = loaded ? StageInjection.Instance.GetGameSpec() : null;
-                    candidateSpecs.Add(key, candidateSpec);
-                }
-                if (candidateSpec == null)
-                {
-                    continue;
-                }
-                if (candidate.HasCompatibleBattleRules(candidateSpec.pivotSettings, candidateSpec.rule.puzzleType == PuzzleType.Link))
-                {
-                    // 다른 후보를 읽은 뒤 캐시된 후보가 선택되면 실제 씬 주입 데이터도 복원합니다.
-                    if (!ReferenceEquals(candidateSpec, StageInjection.Instance.GetGameSpec()))
-                    {
-                        if (!StageInjection.Instance.MakeGameSpec(candidate.ruleAddress, candidate.stageAddress, GameMode.Battle))
-                        {
-                            continue;
-                        }
-                        candidateSpec = StageInjection.Instance.GetGameSpec();
-                    }
-                    opponent = candidate;
-                    spec = candidateSpec;
-                    break;
-                }
+                continue;
             }
+            if (!rules.TryGetValue(candidate.ruleAddress, out GameSpec spec))
+            {
+                StageInjection.TryBuildRuleSpec(candidate.ruleAddress, GameMode.Battle, out spec);
+                rules.Add(candidate.ruleAddress, spec);
+            }
+            if (spec == null || !candidate.HasCompatibleBattleRules(spec.pivotSettings, spec.rule.puzzleType == PuzzleType.Link) ||
+                (!string.IsNullOrEmpty(candidate.ruleFingerprint) && candidate.ruleFingerprint != spec.RuleFingerprint))
+            {
+                continue;
+            }
+            BattleDefenseSnapshot opponentDefense = candidate.playerDefense;
+            // Unity는 구형 기록의 비어 있는 직렬화 객체를 버전 0으로 복원할 수 있다.
+            if (opponentDefense != null && opponentDefense.Version == 0)
+            {
+                opponentDefense = null;
+            }
+            if (opponentDefense != null && !opponentDefense.IsValid())
+            {
+                continue;
+            }
+            if (!StageInjection.TryResolveStage(candidate.stageAddress, candidate.stageJson, out spec.stageData))
+            {
+                continue;
+            }
+            spec.PlayerDefense = playerDefense;
+            spec.OpponentDefense = opponentDefense;
+            spec.randomSeed = candidate.randomSeed;
+            spec.rule.timeLimit = GameSpec.BattleDurationSeconds;
+            StageInjection.Instance.SetPreparedBattle(candidate, spec);
+            return true;
         }
-
-        if (spec == null)
+        if (ruleAddress == null)
         {
-            if (ruleAddress == null)
-            {
-                ruleAddress = "TapMatchRule";
-            }
-            if (!StageInjection.Instance.MakeGameSpec(ruleAddress, "Stage", GameMode.Battle))
-            {
-                Debug.LogError("[LobbyMain] 대전용 데이터를 준비하지 못했습니다.");
-                return false;
-            }
-            spec = StageInjection.Instance.GetGameSpec();
+            ruleAddress = "TapMatchRule";
         }
-        spec.rule.timeLimit = GameSpec.BattleDurationSeconds;
-        if (opponent != null)
+        if (!StageInjection.Instance.MakeGameSpec(ruleAddress, "Stage", GameMode.Battle))
         {
-            spec.randomSeed = opponent.randomSeed;
+            Debug.LogError("[LobbyMain] 첫 대전용 데이터를 준비하지 못했습니다.");
+            return false;
         }
-        StageInjection.Instance.SetReplayData(opponent);
+        GameSpec first = StageInjection.Instance.GetGameSpec();
+        first.PlayerDefense = playerDefense;
+        first.rule.timeLimit = GameSpec.BattleDurationSeconds;
         return true;
     }
+
+    /// <summary>상대와 겨룰 때 양쪽의 봉쇄 여부를 확인해 시작 전에 표시할 안내를 반환한다.</summary>
+    internal static string GetBlockadeWarning()
+    {
+        if (StageInjection.Instance.GetReplayData() == null)
+        {
+            return null;
+        }
+        GameSpec spec = StageInjection.Instance.GetGameSpec();
+        bool playerBlocked = spec.PlayerDefense != null && spec.PlayerDefense.RouteLength < 0;
+        bool opponentBlocked = spec.OpponentDefense != null && spec.OpponentDefense.RouteLength < 0;
+        if (!playerBlocked && !opponentBlocked)
+        {
+            return null;
+        }
+        string side = playerBlocked ? "내 방어선" : "상대 방어선";
+        if (playerBlocked && opponentBlocked)
+        {
+            side = "양쪽 방어선";
+        }
+        return side + "의 입구와 출구 사이가 막혀 있어요.\n이 배치로 시작할까요?";
+    }
+
 }

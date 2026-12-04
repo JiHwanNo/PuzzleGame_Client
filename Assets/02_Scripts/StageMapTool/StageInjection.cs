@@ -127,9 +127,21 @@ public class StageInjection
     {
         _ruleAddress = ruleAddress;
         _stageAddress = stageAddress;
-        _gameSpec = new GameSpec();
-        _gameSpec.mode = mode;
+        if (!TryBuildRuleSpec(ruleAddress, mode, out _gameSpec) ||
+            !TryResolveStage(stageAddress, null, out _gameSpec.stageData, requireCells: mode == GameMode.Battle))
+        {
+            _gameSpec = null;
+            return false;
+        }
+        _replayData = null;
+        _gameSpec.randomSeed = new System.Random().Next();
+        return true;
+    }
 
+    /// <summary><paramref name="ruleAddress"/>의 규칙을 읽고 <paramref name="mode"/>에 맞는 초기 <paramref name="spec"/>을 만든다.</summary>
+    internal static bool TryBuildRuleSpec(string ruleAddress, GameMode mode, out GameSpec spec)
+    {
+        spec = new GameSpec { mode = mode };
         // 1. 규칙(Rule) 데이터 로드 및 파싱
         TextAsset ruleAsset = AssetManager.Instance.LoadAsset<TextAsset>(ruleAddress);
         if (ruleAsset != null)
@@ -142,40 +154,41 @@ public class StageInjection
             catch (System.ArgumentException exception)
             {
                 Debug.LogError($"[StageInjection] 규칙 JSON 파싱 실패: {ruleAddress} / {exception.Message}");
-                _gameSpec = null;
+                spec = null;
                 return false;
             }
             if (ruleContainer == null)
             {
                 Debug.LogError($"[StageInjection] 규칙 JSON 파싱 실패: {ruleAddress}");
-                _gameSpec = null;
+                spec = null;
                 return false;
             }
             if (!ObjectiveManager.IsValidTimeLimit(ruleContainer.rule.timeLimit))
             {
                 Debug.LogError($"[StageInjection] 제한 시간 범위가 잘못되었습니다: {ruleAddress} / {ruleContainer.rule.timeLimit}");
-                _gameSpec = null;
+                spec = null;
                 return false;
             }
-            _gameSpec.rule = ruleContainer.rule;
-            _gameSpec.blocks = ruleContainer.blocks;
-            _gameSpec.pivotSettings = ruleContainer.pivotSettings;
+            spec.rule = ruleContainer.rule;
+            spec.blocks = ruleContainer.blocks;
+            spec.pivotSettings = ruleContainer.pivotSettings;
             if (mode == GameMode.Battle)
             {
-                if (_gameSpec.pivotSettings == null)
+                if (spec.pivotSettings == null)
                 {
                     Debug.LogError($"[StageInjection] 대전 피벗 설정이 없습니다: {ruleAddress} / pivotSettings");
-                    _gameSpec = null;
+                    spec = null;
                     return false;
                 }
                 try
                 {
-                    _gameSpec.pivotSettings = _gameSpec.pivotSettings.CopyValidated();
+                    spec.pivotSettings = spec.pivotSettings.CopyValidated();
+                    spec.RuleFingerprint = Hash128.Compute(JsonUtility.ToJson(ruleContainer)).ToString();
                 }
                 catch (System.ArgumentOutOfRangeException exception)
                 {
                     Debug.LogError($"[StageInjection] 대전 피벗 설정 오류: {ruleAddress} / {exception.Message}");
-                    _gameSpec = null;
+                    spec = null;
                     return false;
                 }
             }
@@ -183,35 +196,55 @@ public class StageInjection
         else
         {
             Debug.LogError($"[StageInjection] 규칙 에셋 로드 실패: {ruleAddress}");
-            _gameSpec = null;
+            spec = null;
             return false;
         }
 
-        // 2. 스테이지(Stage) 데이터 로드 및 파싱
-        TextAsset stageAsset = AssetManager.Instance.LoadAsset<TextAsset>(stageAddress);
-        if (stageAsset != null)
-        {
-            _gameSpec.stageData = JsonUtility.FromJson<StageData>(stageAsset.text);
-            if (_gameSpec.stageData == null || !_gameSpec.stageData.HasValidCoordinates())
-            {
-                Debug.LogError($"[StageInjection] 스테이지 데이터 또는 셀 좌표 범위 오류: {stageAddress}");
-                _gameSpec = null;
-                return false;
-            }
-        }
-        else
-        {
-            Debug.LogError($"[StageInjection] 스테이지 에셋 로드 실패: {stageAddress}");
-            _gameSpec = null;
-            return false;
-        }
-
-        _replayData = null;
-
-        // 3. 결정론적 리플레이를 위한 랜덤 시드 생성
-        _gameSpec.randomSeed = new System.Random().Next();
         return true;
     }
+
+    /// <summary><paramref name="snapshot"/>이 있으면 기록 당시 맵을, 없으면 <paramref name="address"/>의 맵을 읽어 <paramref name="stage"/>에 담는다.</summary>
+    /// <remarks><paramref name="requireCells"/>가 참이면 빈 맵으로 대전을 시작하거나 재생할 수 없다.</remarks>
+    internal static bool TryResolveStage(string address, string snapshot, out StageData stage, bool requireCells = true)
+    {
+        stage = null;
+        if (string.IsNullOrEmpty(snapshot))
+        {
+            TextAsset asset = AssetManager.Instance.LoadAsset<TextAsset>(address);
+            if (asset == null)
+            {
+                Debug.LogError($"[StageInjection] 스테이지 에셋 로드 실패: {address}");
+                return false;
+            }
+            snapshot = asset.text;
+        }
+        try
+        {
+            stage = JsonUtility.FromJson<StageData>(snapshot);
+        }
+        catch (System.ArgumentException exception)
+        {
+            Debug.LogWarning($"[StageInjection] 스테이지를 읽지 못했습니다: {address} / {exception.Message}");
+            return false;
+        }
+        if (stage == null || !stage.HasValidCoordinates() || (requireCells && stage.cells.Count == 0))
+        {
+            Debug.LogWarning($"[StageInjection] 스테이지 셀 데이터가 잘못되었습니다: {address}");
+            stage = null;
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary><paramref name="opponent"/>와 같은 맵과 시드로 완성한 <paramref name="spec"/>을 게임 씬에 전달한다.</summary>
+    internal void SetPreparedBattle(ReplayData opponent, GameSpec spec)
+    {
+        _ruleAddress = opponent.ruleAddress;
+        _stageAddress = opponent.stageAddress;
+        _gameSpec = spec;
+        _replayData = opponent;
+    }
+
     /// <summary>
     /// 저장하지 않은 편집 중 스테이지 데이터를 메모리에서 직접 주입해 게임 사양서를 완성합니다.
     /// 맵 툴의 "맵 시작해보기"에서 파일 저장 없이 현재 편집 맵을 즉시 플레이할 때 사용합니다.

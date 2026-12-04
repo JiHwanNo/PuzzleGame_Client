@@ -33,6 +33,10 @@ namespace Puzzle.Core
         public ulong frameCount;
         /// <summary> 기록 종료 시점의 점수입니다. 재생 결과 검증에 사용합니다. </summary>
         public int finalScore;
+        /// <summary>저장 당시 퍼즐 규칙의 내용 식별값이다. 구형 기록에는 없다.</summary>
+        public string ruleFingerprint;
+        public BattleDefenseSnapshot playerDefense;
+        public BattleDefenseSnapshot opponentDefense;
 
         /// <summary> 기록 당시 피벗 규칙입니다. 없는 기존 기록은 기본 설정으로 표시합니다. </summary>
         public PivotSettings pivotSettings;
@@ -104,4 +108,58 @@ namespace Puzzle.Core
         /// <summary> 리플레이가 기록된 일시 (ISO 8601 형식) </summary>
         public string recordedAt;
     }
+
+    /// <summary>대전 시작 시 로비에서 복사한 방어선의 지형과 배치 카드를 보관한다.</summary>
+    [Serializable]
+    public sealed class BattleDefenseSnapshot
+    {
+        public int Version;
+        public int Width;
+        public int Height;
+        public int Entrance;
+        public int Exit;
+        public int RouteLength;
+        public List<PlacedCard> Cards;
+
+        /// <summary>한 셀의 캐릭터와 시작 시점 능력치, 트랩의 발동·재충전 상태를 기록한다.</summary>
+        [Serializable]
+        public sealed class PlacedCard
+        {
+            public string UnitKey;
+            public int Cell;
+            public int Attack;
+            public int Defense;
+            public int MaxHealth;
+            public int RemainingHealth;
+            public int Range;
+            public int StunSeconds;
+            public int RechargeSeconds;
+            public int RemainingRechargeSeconds;
+        }
+
+        /// <summary>기록 버전과 셀 범위, 카드 중복 및 능력치가 재생 가능한지 확인한다.</summary>
+        public bool IsValid()
+        {
+            if (Version != 1 || Width != 20 || Height != 10 || Entrance < 0 || Entrance >= Width * Height ||
+                Exit < 0 || Exit >= Width * Height || Entrance == Exit || RouteLength < -1 ||
+                RouteLength == 0 || RouteLength >= Width * Height || Cards == null || Cards.Count > Width * Height - 2)
+            {
+                return false;
+            }
+            HashSet<int> occupied = new HashSet<int>();
+            foreach (PlacedCard card in Cards)
+            {
+                if (card == null || string.IsNullOrEmpty(card.UnitKey) || card.Cell < 0 || card.Cell >= Width * Height ||
+                    card.Cell == Entrance || card.Cell == Exit || !occupied.Add(card.Cell) || card.RemainingHealth <= 0 ||
+                    card.RemainingHealth > card.MaxHealth || card.Attack < 0 || card.Defense < 0 || card.Range < 0 ||
+                    card.StunSeconds < 0 || card.RechargeSeconds < 0 || card.RemainingRechargeSeconds < 0 ||
+                    card.RemainingRechargeSeconds > card.RechargeSeconds)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
 }

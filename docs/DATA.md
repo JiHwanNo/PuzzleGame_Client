@@ -11,10 +11,10 @@
 | 찾는 콘텐츠 | 담당 C# 파일 | 주요 메서드·타입·멤버 |
 |---|---|---|
 | [로비 신규 유닛 명단](../Assets/04_Resources/LobbyUnitCatalog.json), 프리팹, 종류 기본값과 보유 카드 보너스 | [LobbyUnit.cs](../Assets/02_Scripts/Lobby/LobbyUnit.cs) · [LobbyMain.cs](../Assets/02_Scripts/Lobby/LobbyMain.cs) | `InitializeCatalog`, `Catalog`, `Ghost`, `BaseAttack`, `AttackRange`, `LobbyCard.BonusTotal`, `LobbyCard.TotalAttack` |
-| Rule/Stage 로드·사양 병합·시드 생성 | [StageInjection.cs](../Assets/02_Scripts/StageMapTool/StageInjection.cs) | `MakeGameSpec`, `MakeGameSpecFromData`, `GetGameSpec`, `SetReplayData` |
+| Rule/Stage 로드·사양 병합·시드 생성 | [StageInjection.cs](../Assets/02_Scripts/StageMapTool/StageInjection.cs) | `MakeGameSpec`, `MakeGameSpecFromData`, `TryBuildRuleSpec`, `TryResolveStage`, `SetPreparedBattle`, `GetGameSpec`, `SetReplayData` |
 | 게임 사양·스테이지·셀 데이터 정의 | [GameSpec.cs](../Assets/02_Scripts/PuzzleCore/Module/GameSpec.cs) | `GameSpec`, `GameSpec.mode`, `GameSpec.pivotSettings`, `UseLegacyAutomaticCombos`, `UseRecordedBattleDuration`, `UseLegacyNumericRules`, `UseLegacyLinkLayout`, `BattleFrameCount`, `StageData`, `HasValidCoordinates`, `CellData`, `GetBlock` |
 | 규칙·블럭·목표 데이터, enum, 좌표, 입력 기록 | [PuzzleDefine.cs](../Assets/02_Scripts/PuzzleCore/Module/PuzzleDefine.cs) | `GameRuleContainer`, `RuleData`, `BlockData`, `ObjectiveData`, `GridPos`, `InputRecord`, `InputEndRecord` |
-| 리플레이 저장 형식 | [ReplayData.cs](../Assets/02_Scripts/PuzzleCore/Module/ReplayData.cs) | `ReplayData`, `IsCompleteBattleRecord`, `HasCompatibleBattleRules`, `pivotSettings`, `comboRuleVersion`, `numericRuleVersion` |
+| 리플레이 저장 형식 | [ReplayData.cs](../Assets/02_Scripts/PuzzleCore/Module/ReplayData.cs) | `ReplayData`, `BattleDefenseSnapshot`, `PlacedCard`, `IsCompleteBattleRecord`, `HasCompatibleBattleRules`, `pivotSettings`, `comboRuleVersion`, `numericRuleVersion` |
 | Rule JSON 및 리플레이에 보관하는 피벗 충전·소모·회복 규칙 | [PivotSettings.cs](../Assets/02_Scripts/Battle/Pivot/PivotSettings.cs) | `Capacity`, `DrainCapacity`, `RefillPercentPerRapidCombo`, `IsValid`, `CopyValidated`, `HasSameRules` |
 | 리플레이 JSON 저장·로드·저장 경로 | [ReplayStorage.cs](../Assets/02_Scripts/PuzzleCore/Module/ReplayStorage.cs) | `Save`, `Load`, `GetReplayDirectoryPath` |
 
@@ -138,6 +138,8 @@ GameSpec
 | `numericRuleVersion` | int | 현재 1: 시간 표현 오차 보정·정수 점수. 누락된 기존 기록의 0: 이전 float 계산 복원 |
 | `frameCount` | ulong | 기록에서 실제로 완료한 총 논리 틱 수 |
 | `finalScore` | int | 재생 결과와 비교할 최종 점수. 새 규칙은 int.MaxValue에서 포화 |
+| `ruleFingerprint` | string | 파싱한 Rule 내용의 해시. 값이 있는 기록은 현재 내용과 일치해야 대전 상대로 선택한다. |
+| `playerDefense`, `opponentDefense` | BattleDefenseSnapshot | 이번 판 시작 당시 각자의 20×10 배치. 버전 1에 입·출구, 최단 경로 길이(봉쇄 −1), 배치 셀·종류·합산 능력치·잔여 체력·사거리와 트랩 마비·재충전·잔여 시간을 저장한다. 다음 상대에게는 기록 주인의 방어선을 전달한다. 첫 판과 구형 기록에는 상대 배치가 없을 수 있다. |
 | `pivotSettings` | PivotSettings | 대전 시작 당시 피벗 설정 복사본. 없는 기존 기록은 기본값 사용 |
 | `ruleAddress` | string | 규칙 JSON의 Addressable 에셋 주소 |
 | `stageAddress` | string | 원본 스테이지 주소 또는 편집기 스테이지 키 |
@@ -160,4 +162,4 @@ GameSpec
 - `ReplayStorage.Load()`는 저장 형식, 모드, 시간, 알려진 계산 버전을 검사한다. `IsCompleteBattleRecord()`는 대전 모드와 종료 틱의 일치, 입력 프레임의 범위·정렬, 스냅샷이 있는 경우 피벗 설정의 유효성을 검사한다. 구형 60초/3,000틱과 현재 90초/4,500틱을 모두 읽는다.
 - `ReplayController.Initialize()`는 기록의 판정 버전으로 `UseLegacyAutomaticCombos`, `UseLegacyNumericRules`, `UseLegacyLinkLayout`을 설정한다. 현재 저장 형식의 재생은 `UseRecordedBattleDuration`으로 기록 당시 제한 시간을 복원한다.
 - `HasCompatibleBattleRules()`는 현재 대전 시간, 콤보·수치 버전, 피벗 설정이 일치하는 완주 기록을 허용한다. 링크는 막힌 보드 복구 플래그도 검사한다. 이 조건을 쓰는 상대 선택과 승패 판정은 [인게임 사양](INGAME-BATTLE.md#현재-승패와-기록)을 따른다.
-- 전체 Rule은 주소로 다시 읽고 스테이지는 저장된 `stageJson`을 우선한다. 같은 Rule 주소의 내용이 바뀌거나 구형 기록의 Stage 주소 내용이 바뀌면 결과가 달라질 수 있다. `ReplayController`는 재생한 종료 틱과 점수를 기록값과 대조한다.
+- 대전은 선택한 기록의 스테이지와 시드를 내 보드에도 적용한다. 맵 사본이 없는 구형 기록은 주소의 현행 맵을 두 보드에 함께 쓴다. 규칙 해시가 없는 구형 기록은 당시 콘텐츠와의 일치를 보장할 수 없다. `ReplayController`는 재생한 종료 틱과 점수를 기록값과 대조한다.

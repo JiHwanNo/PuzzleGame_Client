@@ -45,6 +45,13 @@ namespace Puzzle.Core
         /// <summary> 결정론적 리플레이를 위한 난수 시드 </summary>
         public int randomSeed;
 
+        /// <summary>대전 시작 시 적용한 규칙 내용의 식별값이다.</summary>
+        public string RuleFingerprint;
+        /// <summary>이번 경기 시작 시 고정한 내 방어선이다.</summary>
+        public BattleDefenseSnapshot PlayerDefense;
+        /// <summary>상대 기록에서 복원한 방어선이다.</summary>
+        public BattleDefenseSnapshot OpponentDefense;
+
         /// <summary> blockId → BlockData 빠른 조회용 캐시 (최초 GetBlock 호출 시 구축) </summary>
         [NonSerialized]
         private Dictionary<string, BlockData> _blockCache;

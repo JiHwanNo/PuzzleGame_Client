@@ -105,11 +105,8 @@ public class ReplayController : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// 리플레이 데이터를 기반으로 보드를 생성하고 재생을 시작합니다.
-    /// </summary>
-    /// <param name="replayData">재생할 리플레이 데이터</param>
-    public void Initialize(ReplayData replayData)
+    /// <summary><paramref name="replayData"/>를 단독 재생하거나 <paramref name="prepared"/>로 확정한 대전 보드와 같은 조건에서 시작한다.</summary>
+    public void Initialize(ReplayData replayData, GameSpec prepared = null)
     {
         _isInitialized = false;
         _isComplete = false;
@@ -138,62 +135,28 @@ public class ReplayController : MonoBehaviour
         // 리플레이 데이터에서 GameSpec 복원
         GameSpec replaySpec = new GameSpec();
 
-        TextAsset ruleAsset = AssetManager.Instance.LoadAsset<TextAsset>(_replayData.ruleAddress);
-        if (ruleAsset != null)
+        if (prepared != null)
         {
-            GameRuleContainer ruleContainer = JsonUtility.FromJson<GameRuleContainer>(ruleAsset.text);
-            if (ruleContainer == null)
-            {
-                Debug.LogError("[ReplayController] 규칙 데이터가 없습니다.");
-                return;
-            }
-            replaySpec.rule = ruleContainer.rule;
-            replaySpec.blocks = ruleContainer.blocks;
+            replaySpec.rule = prepared.rule;
+            replaySpec.blocks = prepared.blocks;
+            replaySpec.stageData = prepared.stageData;
         }
         else
         {
-            Debug.LogError($"[ReplayController] 규칙 에셋 로드 실패: {_replayData.ruleAddress}");
-            return;
-        }
-
-        if (!string.IsNullOrEmpty(_replayData.stageJson))
-        {
-            replaySpec.stageData = JsonUtility.FromJson<StageData>(_replayData.stageJson);
-            if (replaySpec.stageData == null)
+            TextAsset ruleAsset = AssetManager.Instance.LoadAsset<TextAsset>(replayData.ruleAddress);
+            if (ruleAsset == null)
             {
-                Debug.LogError("[ReplayController] 리플레이 스테이지 스냅샷 JSON 파싱 실패");
+                Debug.LogError($"[ReplayController] 규칙 에셋 로드 실패: {replayData.ruleAddress}");
                 return;
             }
-
-            if (replaySpec.stageData.cells == null || replaySpec.stageData.cells.Count == 0)
+            GameRuleContainer rules = JsonUtility.FromJson<GameRuleContainer>(ruleAsset.text);
+            if (rules == null || !StageInjection.TryResolveStage(replayData.stageAddress, replayData.stageJson, out replaySpec.stageData))
             {
-                Debug.LogError("[ReplayController] 리플레이 스테이지 스냅샷 셀 데이터가 비어 있습니다.");
+                Debug.LogError("[ReplayController] 기록의 규칙 또는 스테이지를 복원하지 못했습니다.");
                 return;
             }
-        }
-        else
-        {
-            TextAsset stageAsset = AssetManager.Instance.LoadAsset<TextAsset>(_replayData.stageAddress);
-            if (stageAsset != null)
-            {
-                replaySpec.stageData = JsonUtility.FromJson<StageData>(stageAsset.text);
-                if (replaySpec.stageData == null)
-                {
-                    Debug.LogError($"[ReplayController] 스테이지 JSON 파싱 실패: {_replayData.stageAddress}");
-                    return;
-                }
-
-                if (replaySpec.stageData.cells == null || replaySpec.stageData.cells.Count == 0)
-                {
-                    Debug.LogError($"[ReplayController] 스테이지 셀 데이터가 비어 있습니다: {_replayData.stageAddress}");
-                    return;
-                }
-            }
-            else
-            {
-                Debug.LogError($"[ReplayController] 스테이지 에셋 로드 실패: {_replayData.stageAddress}");
-                return;
-            }
+            replaySpec.rule = rules.rule;
+            replaySpec.blocks = rules.blocks;
         }
 
         // 기록된 시드를 적용하여 동일한 난수 시퀀스 재현
