@@ -191,7 +191,7 @@ public class PuzzleGameController : MonoBehaviour
     /// </summary>
     private void Update()
     {
-        if (!_isInitialized || _board == null || _replaySaved)
+        if (!_isInitialized || _board == null || _replaySaved || (Main.Instance != null && Main.Instance.IsAppInactive))
         {
             return;
         }
@@ -258,6 +258,7 @@ public class PuzzleGameController : MonoBehaviour
         if (_board.State == BoardState.Finish)
         {
             _replaySaved = true;
+            LobbyDefenseView.RecordPuzzleRound(_elapsedFrames);
             string summary = _mode == GameMode.Battle ? GetBattleResult() :
                 $"{(_board.Objective.IsAllObjectivesCleared() ? "스테이지 클리어" : "시간 종료")}\n최종 점수 {_board.Objective.CurrentScore}점";
             if (!SaveReplay())
@@ -275,7 +276,7 @@ public class PuzzleGameController : MonoBehaviour
     /// </summary>
     private void FixedUpdate()
     {
-        if (!_isInitialized || _board == null)
+        if (!_isInitialized || _board == null || (Main.Instance != null && Main.Instance.IsAppInactive))
         {
             return;
         }

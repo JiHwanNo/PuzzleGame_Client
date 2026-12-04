@@ -10,6 +10,8 @@ internal sealed class LobbyDefenseBoard
     public const int Entrance = Width * 4;
     public const int Exit = Entrance + Width - 1;
     public const int DrawCost = 15;
+    private const int PuzzleFramesPerGold = GameSpec.LogicFramesPerSecond * 6;
+    private const int IdleSecondsPerGold = 60;
     public const int Range = 2;
     private const int Count = Width * Height;
     public const int InvalidPlacement = -2;
@@ -85,6 +87,10 @@ internal sealed class LobbyDefenseBoard
         public List<LobbyCard> Cards = new List<LobbyCard>();
         public List<Monster> Monsters = new List<Monster>();
         public int Gold;
+        public bool HasAwayBaseline;
+        public long AccountedAwaySeconds;
+        public int IdleGoldRemainder;
+        public long PendingPuzzleFrames;
         public int Stage = 1;
         public int Spawned;
         public int Escaped;
@@ -158,7 +164,8 @@ internal sealed class LobbyDefenseBoard
             int entrance = 4 * width;
             int exit = entrance + width - 1;
             if (Cards == null || Cards.Count == 0 || Monsters == null || Stage < 1 || Gold < 0 ||
-                StageTime < 0 || Seconds < 0 || Escaped < 0 || Spawned < Escaped)
+                StageTime < 0 || Seconds < 0 || Escaped < 0 || Spawned < Escaped ||
+                AccountedAwaySeconds < 0 || PendingPuzzleFrames < 0 || IdleGoldRemainder < 0 || IdleGoldRemainder >= IdleSecondsPerGold)
             {
                 return false;
             }
@@ -376,14 +383,55 @@ internal sealed class LobbyDefenseBoard
             if (Stage > Save.HighestClearedStage)
             {
                 Save.HighestClearedStage = Stage;
-                Save.AwardedGold = CurrentPlan.FirstClearGold;
-                Save.Gold += Save.AwardedGold;
+                Save.AwardedGold = CreditGold(CurrentPlan.FirstClearGold);
             }
             return;
         }
         // 돌파 또는 시간 초과 이후에는 남은 스테이지 적이 추가 피해나 골드를 발생시키지 않는다.
         Save.Monsters.RemoveAll(monster => !monster.Ghost);
         _regularCount = 0;
+    }
+
+    /// <summary>완주한 퍼즐 한 판의 <paramref name="frames"/> 논리 틱을 다음 로비 정산에 합산한다.</summary>
+    internal void RecordPuzzleRound(ulong frames)
+    {
+        Save.PendingPuzzleFrames += (long)Math.Min(frames, (ulong)(long.MaxValue - Save.PendingPuzzleFrames));
+    }
+
+    /// <summary>누적 비활성 시간 <paramref name="totalAwaySeconds"/>까지 정산하고 실제 지급한 <paramref name="puzzleGold"/>와 <paramref name="idleGold"/>를 반환한다.</summary>
+    internal bool SettleReturnGold(long totalAwaySeconds, out int puzzleGold, out int idleGold)
+    {
+        puzzleGold = 0;
+        idleGold = 0;
+        if (Save.HasAwayBaseline && Save.AccountedAwaySeconds == totalAwaySeconds && Save.PendingPuzzleFrames < PuzzleFramesPerGold)
+        {
+            return false;
+        }
+        long elapsed = 0;
+        if (Save.HasAwayBaseline && totalAwaySeconds > Save.AccountedAwaySeconds)
+        {
+            elapsed = totalAwaySeconds - Save.AccountedAwaySeconds;
+        }
+        // 첫 방문과 이전 버전 저장본은 현재 누적 시각에서 시작한다.
+        Save.HasAwayBaseline = true;
+        Save.AccountedAwaySeconds = totalAwaySeconds;
+        puzzleGold = CreditGold(Save.PendingPuzzleFrames / PuzzleFramesPerGold);
+        Save.PendingPuzzleFrames %= PuzzleFramesPerGold;
+
+        long stage = Save.HighestClearedStage;
+        long minutes = Math.Min(int.MaxValue, elapsed / IdleSecondsPerGold);
+        long fraction = elapsed % IdleSecondsPerGold * stage + Save.IdleGoldRemainder;
+        idleGold = CreditGold(minutes * stage + fraction / IdleSecondsPerGold);
+        Save.IdleGoldRemainder = (int)(fraction % IdleSecondsPerGold);
+        return true;
+    }
+
+    /// <summary><paramref name="amount"/>에서 보유 골드의 정수 상한까지 실제로 더한 금액을 반환한다.</summary>
+    private int CreditGold(long amount)
+    {
+        int credited = (int)Math.Min(amount, int.MaxValue - Save.Gold);
+        Save.Gold += credited;
+        return credited;
     }
 
     /// <summary>골드가 충분하면 무작위 캐릭터 카드 한 장을 뽑아 인벤토리에 넣는다.</summary>
@@ -827,7 +875,7 @@ internal sealed class LobbyDefenseBoard
         Save.Monsters.Remove(target);
         _defeated.Add(target);
         _regularCount--;
-        Save.Gold += 5;
+        CreditGold(5);
         return true;
     }
 }

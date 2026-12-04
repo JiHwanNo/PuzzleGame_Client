@@ -52,6 +52,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
     private LobbyCard _selectedCard;
     internal LobbyCard SelectedCard => _selectedCard;
     internal event System.Action PlacementChanged;
+    internal event System.Action<int, int> ReturnGoldReceived;
     private RectTransform _backdrop;
     private RectTransform _actorsRoot;
     private TMP_Text _waveTime;
@@ -202,19 +203,38 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         return view;
     }
 
-    /// <summary>보유 카드, 배치, 현재 스테이지의 적과 진행 결과를 한 묶음으로 저장한다.</summary>
-    private static void SaveProgress()
+    /// <summary>열려 있는 방어 진행과 정산 내역을 한 묶음으로 쓰고 대기 중인 기기 저장을 완료한다.</summary>
+    internal static void SaveProgress()
     {
-        PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(_session.Save));
+        if (_session != null)
+        {
+            PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(_session.Save));
+        }
         PlayerPrefs.Save();
     }
 
-    /// <summary><paramref name="paused"/>로 앱이 백그라운드에 들어갈 때 진행 중인 전투를 저장한다.</summary>
-    private void OnApplicationPause(bool paused)
+    /// <summary>로비에서 출발해 완주한 퍼즐의 <paramref name="frames"/>를 다음 복귀 때 받을 처치 골드로 기록한다.</summary>
+    internal static void RecordPuzzleRound(ulong frames)
     {
-        if (paused && _session != null)
+        if (_session != null)
         {
+            _session.RecordPuzzleRound(frames);
             SaveProgress();
+        }
+    }
+
+    /// <summary>현재 로비에서 방어를 진행하기 전에 복귀 수익과 지급 기준점을 함께 저장하고 화면에 알린다.</summary>
+    internal void SettleReturnGold()
+    {
+        Main main = Main.Instance;
+        if (main == null || main.IsAppInactive || !_session.SettleReturnGold(main.TotalAwaySeconds, out int puzzleGold, out int idleGold))
+        {
+            return;
+        }
+        SaveProgress();
+        if ((puzzleGold > 0 || idleGold > 0) && ReturnGoldReceived != null)
+        {
+            ReturnGoldReceived(puzzleGold, idleGold);
         }
     }
 
@@ -674,6 +694,11 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
     private void Update()
     {
         FitTab();
+        if (Main.Instance != null && Main.Instance.IsAppInactive)
+        {
+            return;
+        }
+        SettleReturnGold();
         if (!_session.Started)
         {
             return;

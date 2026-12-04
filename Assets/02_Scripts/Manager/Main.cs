@@ -28,6 +28,44 @@ public class Main : MonoBehaviour
     /// <summary> 현재 씬 전환이 완료되기를 기다리는 중인지 반환합니다. </summary>
     internal bool IsMovingScene => _isMovingScene;
 
+    private const string AwayClockKey = "Lobby.AwayClock.v1";
+    private AwayClock _awayClock;
+    private bool _paused;
+    private bool _unfocused;
+    private bool _quitting;
+    internal bool IsAppInactive => _paused || _unfocused || _quitting;
+    internal long TotalAwaySeconds => _awayClock.TotalSeconds;
+
+    /// <summary>앱 비활성 구간을 UTC 초로 누적한다. 로비 저장본은 이미 정산한 누적값을 따로 기억한다.</summary>
+    [System.Serializable]
+    internal sealed class AwayClock
+    {
+        private const long MaxSecondsPerAbsence = 8 * 60 * 60;
+        public long SinceUtc;
+        public long LastEndUtc;
+        public long TotalSeconds;
+
+        /// <summary><paramref name="now"/>에 <paramref name="inactive"/> 상태로 전환해 비활성 구간이 열리거나 닫혔으면 참을 반환한다.</summary>
+        internal bool SetInactive(bool inactive, long now)
+        {
+            if (inactive == (SinceUtc > 0))
+            {
+                return false;
+            }
+            if (inactive)
+            {
+                SinceUtc = System.Math.Max(1L, System.Math.Max(now, LastEndUtc));
+                return true;
+            }
+            // 시계가 뒤로 움직여도 이미 정산한 구간을 다시 세지 않는다.
+            LastEndUtc = System.Math.Max(now, SinceUtc);
+            long seconds = System.Math.Min(MaxSecondsPerAbsence, LastEndUtc - SinceUtc);
+            TotalSeconds += System.Math.Min(seconds, long.MaxValue - TotalSeconds);
+            SinceUtc = 0;
+            return true;
+        }
+    }
+
     /// <summary>
     /// 게임 시작 시 SharedScene을 자동 로드합니다. SharedScene 내 Main 컴포넌트가 함께 생성됩니다.
     /// </summary>
@@ -59,6 +97,7 @@ public class Main : MonoBehaviour
         }
 
         _instance = this;
+        LoadAwayClock();
         DontDestroyOnLoad(gameObject);
         SceneManager.sceneLoaded += OnSharedSceneLoaded;
         RemoveDuplicateEventSystems();
@@ -117,10 +156,62 @@ public class Main : MonoBehaviour
         SceneManager.sceneLoaded -= OnSceneLoaded;
     }
 
-#if !UNITY_EDITOR
-    /// <summary>플레이어 종료 시 2D Animation이 첫 씬에서 만든 기본 스프라이트 본 버퍼를 해제한다.</summary>
+    /// <summary>이전 실행의 비활성 구간을 앱 시작 시 닫아 로비 로딩 시간을 제외한다.</summary>
+    private void LoadAwayClock()
+    {
+        if (PlayerPrefs.HasKey(AwayClockKey))
+        {
+            try
+            {
+                _awayClock = JsonUtility.FromJson<AwayClock>(PlayerPrefs.GetString(AwayClockKey));
+            }
+            catch (System.ArgumentException exception)
+            {
+                Debug.LogWarning($"[로비] 방치 시간 기록을 읽지 못했습니다. {exception.Message}");
+            }
+        }
+        if (_awayClock == null || _awayClock.TotalSeconds < 0 || _awayClock.SinceUtc < 0 || _awayClock.LastEndUtc < 0)
+        {
+            _awayClock = new AwayClock();
+        }
+        UpdateAwayClock();
+    }
+
+    /// <summary>활성 상태가 바뀌면 누적 비활성 시간과 현재 방어 진행을 저장한다.</summary>
+    private void UpdateAwayClock()
+    {
+        if (_instance != this || _awayClock == null ||
+            !_awayClock.SetInactive(IsAppInactive, System.DateTimeOffset.UtcNow.ToUnixTimeSeconds()))
+        {
+            return;
+        }
+        PlayerPrefs.SetString(AwayClockKey, JsonUtility.ToJson(_awayClock));
+        LobbyDefenseView.SaveProgress();
+    }
+
+    /// <summary><paramref name="paused"/>로 앱의 일시 정지와 복귀를 기록한다.</summary>
+    private void OnApplicationPause(bool paused)
+    {
+        _paused = paused;
+        UpdateAwayClock();
+    }
+
+    /// <summary>데스크톱은 <paramref name="focused"/>로 창 비활성을 감지하고 모바일은 일시 정지 신호를 사용한다.</summary>
+    private void OnApplicationFocus(bool focused)
+    {
+        if (!Application.isMobilePlatform)
+        {
+            _unfocused = !focused;
+            UpdateAwayClock();
+        }
+    }
+
+    /// <summary>앱 종료 시 비활성 구간을 시작하고 플레이어의 2D Animation 기본 본 버퍼를 해제한다.</summary>
     private void OnApplicationQuit()
     {
+        _quitting = true;
+        UpdateAwayClock();
+#if !UNITY_EDITOR
         // 13.0.6은 스프라이트 스킨이 없어도 버퍼를 만들지만 GPU 변형 시스템이 있어야 정리한다.
         System.Type deformation = System.Type.GetType("UnityEngine.U2D.Animation.GpuDeformationSystem, Unity.2D.Animation.Runtime");
         if (deformation == null)
@@ -133,8 +224,8 @@ public class Main : MonoBehaviour
         {
             release.Invoke(null, null);
         }
-    }
 #endif
+    }
 
     /// <summary>
     /// 씬이 로드될 때마다 해당 씬 내 중복 컴포넌트를 제거합니다.

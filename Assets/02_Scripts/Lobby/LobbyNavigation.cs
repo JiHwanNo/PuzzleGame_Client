@@ -28,6 +28,9 @@ internal sealed partial class LobbyNavigation : MonoBehaviour
     private double _nextLifeCheck;
     private TMP_Text _lifeAmount;
     private TMP_Text _goldAmount;
+    private RectTransform _returnReward;
+    private TMP_Text _returnRewardText;
+    private double _hideReturnRewardAt;
     private TMP_Text _gemAmount;
     private TMP_Text _profileName;
     private TMP_Text _profileInitial;
@@ -84,8 +87,42 @@ internal sealed partial class LobbyNavigation : MonoBehaviour
         nav._cardFrame = AssetManager.Instance.LoadAsset<Texture2D>("LobbyInventoryCard");
         nav._motion = PlayerPrefs.GetInt(MotionKey, 1) == 1;
         nav.Build();
+        field.ReturnGoldReceived += nav.ShowReturnReward;
+        field.SettleReturnGold();
         field.PlacementChanged += nav.RefreshBottomBar;
         nav.RefreshBottomBar();
+    }
+
+    /// <summary>로비 UI가 닫히면 전장의 배치와 정산 알림 구독을 해제한다.</summary>
+    private void OnDestroy()
+    {
+        if (_field != null)
+        {
+            _field.ReturnGoldReceived -= ShowReturnReward;
+            _field.PlacementChanged -= RefreshBottomBar;
+        }
+    }
+
+    /// <summary>지급한 <paramref name="puzzleGold"/>와 <paramref name="idleGold"/>를 골드 잔액 아래에 표시한다.</summary>
+    private void ShowReturnReward(int puzzleGold, int idleGold)
+    {
+        string message = string.Empty;
+        if (puzzleGold > 0)
+        {
+            message = $"퍼즐 처치 +{puzzleGold:N0} 골드";
+        }
+        if (idleGold > 0)
+        {
+            if (puzzleGold > 0)
+            {
+                message += "\n";
+            }
+            message += $"방치 보상 +{idleGold:N0} 골드";
+        }
+        _returnRewardText.text = message;
+        _hideReturnRewardAt = Time.unscaledTimeAsDouble + 8d;
+        _returnReward.gameObject.SetActive(true);
+        RefreshResources();
     }
 
     /// <summary>페이지와 탭 바를 한 번 생성하고 첫 선택을 메인으로 표시한다.</summary>
@@ -132,6 +169,11 @@ internal sealed partial class LobbyNavigation : MonoBehaviour
         _goldAmount = ResourceAmount(atlas, "Gold", "골드", 1);
         _gemAmount = ResourceAmount(atlas, "Gem", "잼", 2);
         BuildProfile();
+        _returnReward = JellyPanel("ReturnReward", _resourceBar, .38f, -.95f, .994f, -.09f, Ink);
+        _returnRewardText = Label(_returnReward, string.Empty, .025f, .04f, .975f, .96f, 24);
+        _returnRewardText.color = Lemon;
+        _returnRewardText.fontStyle = FontStyles.Bold;
+        _returnReward.gameObject.SetActive(false);
         LayoutResourceBar();
         RefreshResources();
     }
@@ -275,6 +317,10 @@ internal sealed partial class LobbyNavigation : MonoBehaviour
         UserDataManager user = UserDataManager.Instance;
         RefreshProfile(user != null ? user.Identity : null);
         double now = Time.unscaledTimeAsDouble;
+        if (_returnReward.gameObject.activeSelf && now >= _hideReturnRewardAt)
+        {
+            _returnReward.gameObject.SetActive(false);
+        }
         if (now >= _nextLifeCheck)
         {
             _nextLifeCheck = now + 1d;
