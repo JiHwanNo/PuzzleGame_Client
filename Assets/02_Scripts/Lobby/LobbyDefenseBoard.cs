@@ -287,6 +287,7 @@ internal sealed class LobbyDefenseBoard
     private readonly int[] _distance = new int[Count];
     private readonly int[] _preview = new int[Count];
     private readonly int[] _queue = new int[Count];
+    private readonly Predicate<int> _blocksRoute;
 
     /// <summary>한 적의 종류와 전투 상태, 움직임을 보관한다.</summary>
     [Serializable]
@@ -346,6 +347,7 @@ internal sealed class LobbyDefenseBoard
     /// <summary><paramref name="stages"/> 편성과 <paramref name="seed"/>로 보드를 열고 <paramref name="saved"/>가 있으면 진행을 복구한다.</summary>
     internal LobbyDefenseBoard(StagePlan[] stages, int seed, Progress saved)
     {
+        _blocksRoute = BlocksRoute;
         _stages = stages;
         _random = new PuzzleRandom(seed);
         if (saved == null)
@@ -760,38 +762,13 @@ internal sealed class LobbyDefenseBoard
         return true;
     }
 
-    /// <summary><paramref name="cell"/>에서 <paramref name="direction"/> 순서의 이웃을 반환한다.</summary>
-    private static int Neighbor(int cell, int direction)
-    {
-        switch (direction)
-        {
-            case 0: return cell % Width < Width - 1 ? cell + 1 : -1;
-            case 1: return cell >= Width ? cell - Width : -1;
-            case 2: return cell < Count - Width ? cell + Width : -1;
-            default: return cell % Width > 0 ? cell - 1 : -1;
-        }
-    }
+    /// <summary><paramref name="cell"/>의 배치 캐릭터가 통행을 막는지 확인한다.</summary>
+    private bool BlocksRoute(int cell) => _lineup[cell] != null && _lineup[cell].Unit.Role != Piece.Trap;
 
     /// <summary><paramref name="blocked"/>를 막은 출구 기준 거리표를 <paramref name="distances"/>에 채운다.</summary>
     private void FindDistances(int[] distances, int blocked)
     {
-        Array.Fill(distances, -1);
-        distances[Exit] = 0;
-        _queue[0] = Exit;
-        int tail = 1;
-        for (int head = 0; head < tail; head++)
-        {
-            int cell = _queue[head];
-            for (int direction = 0; direction < 4; direction++)
-            {
-                int next = Neighbor(cell, direction);
-                if (next >= 0 && next != blocked && (_lineup[next] == null || _lineup[next].Unit.Role == Piece.Trap) && distances[next] < 0)
-                {
-                    distances[next] = distances[cell] + 1;
-                    _queue[tail++] = next;
-                }
-            }
-        }
+        DefenseGridPath.FillDistances(Width, Exit, distances, _queue, _blocksRoute, blocked);
     }
 
     /// <summary>현재 거리표와 배치 카드의 전투 값을 경기 전용 복사본에 기록한다.</summary>
@@ -838,15 +815,7 @@ internal sealed class LobbyDefenseBoard
     public int Next(int cell, bool preview)
     {
         int[] distances = preview ? _preview : _distance;
-        for (int direction = 0; direction < 4; direction++)
-        {
-            int next = Neighbor(cell, direction);
-            if (next >= 0 && distances[cell] > 0 && distances[next] == distances[cell] - 1)
-            {
-                return next;
-            }
-        }
-        return -1;
+        return DefenseGridPath.Next(Width, distances, cell);
     }
 
     /// <summary>로비 전투를 한 초 진행해 이동, 소환, 공격, 정비를 순서대로 처리한다.</summary>
@@ -903,18 +872,7 @@ internal sealed class LobbyDefenseBoard
     }
 
     /// <summary><paramref name="cell"/>의 우회로를 우선하며 고립된 적은 출구 방향의 방벽으로 접근한다.</summary>
-    private int StepTowardExit(int cell)
-    {
-        if (_distance[cell] >= 0)
-        {
-            return Next(cell, false);
-        }
-        if (cell % Width < Width - 1)
-        {
-            return cell + 1;
-        }
-        return cell < Exit ? cell + Width : cell - Width;
-    }
+    private int StepTowardExit(int cell) => DefenseGridPath.StepTowardExit(Width, Exit, _distance, cell);
 
     /// <summary>소환 순서로 이동하고 막힌 유닛의 체력과 트랩 재충전 시각을 공유한다.</summary>
     private void AdvanceMonsters()

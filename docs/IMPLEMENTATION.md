@@ -30,7 +30,7 @@
 | 퍼즐과 대전 시간 | 구현 | 링크·3매치·탭 매치 입력을 보드가 처리한다. 개별 퍼즐 스테이지에는 목표와 제한 시간을, 배틀에는 90초 제한을 적용한다. [보드별 C# 매핑](INGAME.md#콘텐츠와-c-매핑) · [GameSpec](../Assets/02_Scripts/PuzzleCore/Module/GameSpec.cs) |
 | 득점·피버·피벗 | 구현 | 파괴 점수·콤보·피버를 계산한다. 배틀에서는 보드마다 300점 충전 시 피벗이 발동한다. 활성 중 빠른 연속 매칭으로 게이지의 15%p를 회복한다. [ObjectiveManager](../Assets/02_Scripts/PuzzleCore/Module/ObjectiveManager.cs) · [피벗 구현](INGAME-VIEW-AND-BATTLE.md#대전-전용-피벗-모드) |
 | 리플레이 상대·승패 | 구현 | 로컬 완주 기록을 골라 같은 시드로 재생한다. 기록이 없으면 첫 기록 도전으로 진입한다. 결과 화면에서 승패·무승부를 표시하고 저장·재도전·로비 복귀를 처리한다. [LobbyMain](../Assets/02_Scripts/Lobby/LobbyMain.cs) · [경기 종료 처리](../Assets/02_Scripts/PuzzleCore/Controller/PuzzleGameController.cs) · [상대 재생](../Assets/02_Scripts/PuzzleCore/Controller/ReplayController.cs) |
-| 배틀 방어선 | 부분 구현 | 첫 기록부터 입·출구, 배치 카드와 트랩 효과, 경로 길이를 보관한다. 다음 대전에서 양쪽 배치를 복원하고 봉쇄 확인 후 라이프를 차감한다. 양쪽 배치가 있는 대전은 기본 매칭·콤보·낙하 연쇄로 상대 입구에 정찰병을 소환하고, 두 축소 전장에 마릿수를 표시한다. 85초부터 양쪽 신규 소환을 중단하고 HUD에 5부터 1까지 표시한다. 이동·전투·출구 순환, 카드별 피벗 효과와 90초 생존 수 감점은 후속 구현 대상이다. [소환 모델](../Assets/02_Scripts/Battle/BattleSummonField.cs) · [방어선 연동안](INGAME-BATTLE.md#방어선-연동안) |
+| 배틀 방어선 | 부분 구현 | 첫 기록부터 입·출구, 배치 카드와 트랩 상태, 경로 길이를 보관한다. 다음 대전에서 양쪽 배치를 복원하고 봉쇄 확인 후 라이프를 차감한다. 매칭·콤보·낙하 연쇄로 소환된 정찰병은 고정한 경로를 따라 출구에서 입구로 순환하고, 봉쇄 시 장애물 앞에 멈춘다. 두 축소 전장에 셀별 위치와 마릿수가 표시된다. 85초부터 신규 소환을 멈추고 5~1을 표시하며 이동·득점은 90초까지 계속된다. 카드 전투·봉쇄 파괴·카드별 피벗·생존 수 감점과 중앙 전장 화면 개편은 후속 작업이다. [전장 모델](../Assets/02_Scripts/Battle/BattleSummonField.cs) · [방어선 사양](INGAME-BATTLE.md#방어선-연동안) |
 | 배틀 리그·시즌 정산 | 기획 | 현재는 로컬 한 판의 승패를 표시한다. 3개월 시즌 집계·등급별 정산·이전 성적 기반 재배치는 후속 기능이다. 카드 전용 의상은 시즌 보상 확장 후보다. [리그 규칙](INGAME-BATTLE.md#배틀-리그) · [등급 정산](ITEMS-AND-CURRENCIES.md#시즌-등급-정산) |
 
 ## 카드

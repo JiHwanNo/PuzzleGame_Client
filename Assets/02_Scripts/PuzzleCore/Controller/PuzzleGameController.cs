@@ -39,6 +39,11 @@ public class PuzzleGameController : MonoBehaviour
     private ReplayData _opponent;
     [SerializeField] private GameObject _resultPanel;
     [SerializeField] private TMP_Text _summaryText;
+    /// <summary>첫 대전 기록을 만들 때 적용할 정찰병의 한 칸 이동 간격입니다.</summary>
+    [Header("배틀 방어선"), SerializeField, Min(1), Tooltip("정찰병이 한 칸 이동하는 논리 틱 수입니다. 50틱은 1초입니다.")]
+    private int _scoutStepFrames = GameSpec.LogicFramesPerSecond;
+    /// <summary>이번 경기 양쪽 전장 및 완주 기록에 적용할 이동 간격입니다.</summary>
+    private int _roundScoutStepFrames;
     private string _playHint;
     private List<ObjectiveData> _objectives;
     private int _lastDestroyed = -1;
@@ -120,9 +125,16 @@ public class PuzzleGameController : MonoBehaviour
         _mode = gameSpec.mode;
         _elapsedFrames = 0;
         _board.Initialize(gameSpec);
+        _opponent = StageInjection.Instance.GetReplayData();
 
         if (_mode == GameMode.Battle)
         {
+            _roundScoutStepFrames = _opponent == null ? _scoutStepFrames : _opponent.EffectiveScoutStepFrames;
+            if (_roundScoutStepFrames < 1)
+            {
+                ShowStartError("정찰병의 이동 간격은 1틱 이상이어야 합니다.");
+                return;
+            }
             if (gameSpec.pivotSettings == null)
             {
                 ShowStartError("대전 피벗 설정이 없습니다.");
@@ -152,9 +164,6 @@ public class PuzzleGameController : MonoBehaviour
         _mainCamera = Camera.main;
         _isInitialized = true;
 
-        // 상대방 리플레이 데이터가 있으면 리플레이 컨트롤러 초기화
-        ReplayData replayData = StageInjection.Instance.GetReplayData();
-        _opponent = replayData;
         _objectives = gameSpec.rule.objectives;
         _playHint = gameSpec.rule.puzzleType switch
         {
@@ -166,15 +175,15 @@ public class PuzzleGameController : MonoBehaviour
         UpdateTimerUI();
         UpdateScoreUI();
         BuildHudSurfaces();
-        if (replayData != null && replayController != null)
+        if (_opponent != null && replayController != null)
         {
             GameSpec prepared = gameSpec.PlayerDefense != null ? gameSpec : null;
-            replayController.Initialize(replayData, prepared);
+            replayController.Initialize(_opponent, prepared);
             if (_mode == GameMode.Battle && replayController.IsInitialized &&
                 gameSpec.PlayerDefense != null && gameSpec.OpponentDefense != null)
             {
-                _playerField = new BattleSummonField(gameSpec.PlayerDefense, replayController.Objective);
-                _opponentField = new BattleSummonField(gameSpec.OpponentDefense, _board.Objective);
+                _playerField = new BattleSummonField(gameSpec.PlayerDefense, replayController.Objective, _roundScoutStepFrames);
+                _opponentField = new BattleSummonField(gameSpec.OpponentDefense, _board.Objective, _roundScoutStepFrames);
                 if (_timerText != null)
                 {
                     _playerFieldView = new BattleSummonFieldView(_timerText, _playerField, true);
@@ -303,8 +312,9 @@ public class PuzzleGameController : MonoBehaviour
         }
 
         ulong frame = _elapsedFrames;
+        bool advancePlayerBoard = _board.State != BoardState.Finish;
         // Unity의 컴포넌트 실행 순서와 무관하게 두 보드를 같은 공통 틱에서 진행합니다.
-        if (_board.State != BoardState.Finish)
+        if (advancePlayerBoard)
         {
             _board.FixedUpdate();
             if (_pivotSession != null)
@@ -317,7 +327,7 @@ public class PuzzleGameController : MonoBehaviour
         {
             replayController.AdvanceFrame();
         }
-        if (_playerField != null)
+        if (_playerField != null && advancePlayerBoard)
         {
             _playerField.AdvanceAfterBoardTick(frame);
             _opponentField.AdvanceAfterBoardTick(frame);
@@ -568,6 +578,7 @@ public class PuzzleGameController : MonoBehaviour
             ruleFingerprint = spec.RuleFingerprint,
             playerDefense = spec.PlayerDefense,
             opponentDefense = spec.OpponentDefense,
+            ScoutStepFrames = _roundScoutStepFrames,
             randomSeed = spec.randomSeed,
             inputs = _board.GetRecordedInputs(),
             inputEnds = _board.GetRecordedInputEnds(),

@@ -18,7 +18,7 @@
 | 탭 생명주기·애니메이션 확장 | [TabBase.cs](../Assets/02_Scripts/Manager/TabBase.cs) | `Activate`, `Deactivate`, `ActivateAnimation`, `DeactivateAnimation` |
 | 공용 버튼 입력·젤리 패널·상태 배지 | [UIButton.cs](../Assets/02_Scripts/UI/UIButton.cs) | `UIButton.OnClickEvent`, `LagoonUI.Surface`, `LagoonUI.Backplate` |
 | 로비 하단 탭·페이지 배색·공통 상단 자산 바 | [LobbyNavigation.cs](../Assets/02_Scripts/Lobby/LobbyNavigation.cs) | `BuildPage`, `ShowSelectedTab`, `UpdateMotionIndicator`, `BuildResourceBar`, `LayoutResourceBar`, `RefreshResources` |
-| 대전 안내·타이머·점수·결과 카드 | [PuzzleGameController.cs](../Assets/02_Scripts/PuzzleCore/Controller/PuzzleGameController.cs) | `BuildHudSurfaces`, `ShowRoundResult` |
+| 대전 안내·타이머·점수·결과 카드와 두 축소 전장의 셀별 마릿수 | [PuzzleGameController.cs](../Assets/02_Scripts/PuzzleCore/Controller/PuzzleGameController.cs) · [BattleSummonFieldView.cs](../Assets/02_Scripts/Battle/BattleSummonFieldView.cs) | `BuildHudSurfaces`, `ShowRoundResult`, `RefreshCell` |
 | 스테이지·90초 대전 준비·슬롯 연출·게임 진입 | [PopupReady.cs](../Assets/02_Scripts/UI/Popup/PopupReady.cs) | `ConfigureBattle`, `OnClickStart`, `SpinAndStart`, `ShowBlockade`, `OnClickClose` |
 | 로비 튜토리얼·대전 진입 | [LobbyMain.cs](../Assets/02_Scripts/Lobby/LobbyMain.cs) | `OnClickPlay`, `PrepareBattle`, `GetBlockadeWarning` |
 | 20×10 전장 가로 스크롤·셀 배치·저장 이전·스테이지 방어 | [LobbyDefenseBoard.cs](../Assets/02_Scripts/Lobby/LobbyDefenseBoard.cs) · [LobbyDefenseView.cs](../Assets/02_Scripts/Lobby/LobbyDefenseView.cs) · [전장 캐릭터 연출](../Assets/02_Scripts/Lobby/LobbyDefenseView.Combat.cs) | `FitBattlefield`, `PointerCell`, `AnimateCombat`, `TryRestoreLayout`, `BeginPlacement`, `PlaceCard`, `MoveUnit`, `StartNextAttempt`, `ShowGhosts`, `CaptureDefense`, `CaptureBattleDefense` |

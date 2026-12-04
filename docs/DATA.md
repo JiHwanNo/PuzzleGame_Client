@@ -112,6 +112,7 @@ GameSpec
     "mode": 1,
     "timeLimit": 90,
     "frameCount": 4500,
+    "ScoutStepFrames": 50,
     "finalScore": 30,
     "ruleAddress": "LinkMatchRule",
     "stageAddress": "Stage",
@@ -137,6 +138,7 @@ GameSpec
 | `timeLimit` | float | 기록 당시 제한 시간(초). 유한·음이 아닌 값이며 정수 틱 범위 이내 |
 | `numericRuleVersion` | int | 현재 1: 시간 표현 오차 보정·정수 점수. 누락된 기존 기록의 0: 이전 float 계산 복원 |
 | `frameCount` | ulong | 기록에서 실제로 완료한 총 논리 틱 수 |
+| `ScoutStepFrames` | int | 양쪽 전장의 정찰병이 한 칸 걷는 논리 틱 수. 첫 기록은 GameScene의 `PuzzleGameController._scoutStepFrames`를 저장하고 대전·재도전은 상대 기록의 값을 복원한다. 필드가 없거나 0이면 50틱, 음수인 배틀 기록은 배제한다. |
 | `finalScore` | int | 재생 결과와 비교할 최종 점수. 새 규칙은 int.MaxValue에서 포화 |
 | `ruleFingerprint` | string | 파싱한 Rule 내용의 해시. 값이 있는 기록은 현재 내용과 일치해야 대전 상대로 선택한다. |
 | `playerDefense`, `opponentDefense` | BattleDefenseSnapshot | 이번 판 시작 당시 각자의 20×10 배치. 버전 1에 입·출구, 최단 경로 길이(봉쇄 −1), 배치 셀·종류·합산 능력치·잔여 체력·사거리와 트랩 마비·재충전·잔여 시간을 저장한다. 다음 상대에게는 기록 주인의 방어선을 전달한다. 첫 판과 구형 기록에는 상대 배치가 없을 수 있다. |

@@ -37,6 +37,10 @@ namespace Puzzle.Core
         public string ruleFingerprint;
         public BattleDefenseSnapshot playerDefense;
         public BattleDefenseSnapshot opponentDefense;
+        /// <summary>양쪽 전장에서 정찰병이 한 칸 이동하는 데 걸린 논리 틱 수입니다. 구형 기록은 0입니다.</summary>
+        public int ScoutStepFrames;
+        /// <summary>구형 기록의 이동 간격을 초당 한 칸으로 복원합니다.</summary>
+        public int EffectiveScoutStepFrames => ScoutStepFrames == 0 ? GameSpec.LogicFramesPerSecond : ScoutStepFrames;
 
         /// <summary> 기록 당시 피벗 규칙입니다. 없는 기존 기록은 기본 설정으로 표시합니다. </summary>
         public PivotSettings pivotSettings;
@@ -50,7 +54,7 @@ namespace Puzzle.Core
                 numericRuleVersion < 0 || numericRuleVersion > CurrentNumericRuleVersion ||
                 (timeLimit != 60f && timeLimit != GameSpec.BattleDurationSeconds) ||
                 frameCount != (ulong)(timeLimit * GameSpec.LogicFramesPerSecond) ||
-                finalScore < 0 || inputs == null || inputEnds == null ||
+                finalScore < 0 || ScoutStepFrames < 0 || inputs == null || inputEnds == null ||
                 string.IsNullOrEmpty(ruleAddress) || string.IsNullOrEmpty(stageAddress))
             {
                 return false;

@@ -61,7 +61,7 @@
 | 스테이지·90초 대전 준비 팝업·슬롯·라이프 | [PopupReady.cs](../Assets/02_Scripts/UI/Popup/PopupReady.cs) | [UI.md](UI.md#콘텐츠와-c-매핑) |
 | 로비 복귀 시 퍼즐·방치 골드 정산 | [LobbyDefenseBoard.cs](../Assets/02_Scripts/Lobby/LobbyDefenseBoard.cs) | [자리 비움과 복귀](LOBBY-DEFENSE.md#5-자리-비움과-복귀) |
 | 로비 튜토리얼·대전 진입·방어선 복사와 봉쇄 확인 | [LobbyMain.cs](../Assets/02_Scripts/Lobby/LobbyMain.cs) | [UI.md](UI.md#준비-팝업의-플레이-진입) |
-| 퍼즐 매칭에서 상대 전장 입구로 소환 | [BattleSummonField.cs](../Assets/02_Scripts/Battle/BattleSummonField.cs) | [소환과 마지막 5초](INGAME-BATTLE.md#소환과-마지막-5초) |
+| 퍼즐 매칭으로 상대 전장에 소환·정찰병 이동·출구 순환 | [BattleSummonField.cs](../Assets/02_Scripts/Battle/BattleSummonField.cs) | [소환과 마지막 5초](INGAME-BATTLE.md#소환과-마지막-5초) · [코드 매핑](INGAME.md#콘텐츠와-c-매핑) |
 | 퍼즐 입력·게임 루프·종료 처리 | [PuzzleGameController.cs](../Assets/02_Scripts/PuzzleCore/Controller/PuzzleGameController.cs) | [INGAME.md](INGAME.md#콘텐츠와-c-매핑) |
 | 3매치·스왑·자동 셔플 | [ThreeMatchPuzzleBoard.cs](../Assets/02_Scripts/PuzzleCore/Module/Board/ThreeMatchPuzzleBoard.cs) | [INGAME.md](INGAME.md#콘텐츠와-c-매핑) |
 | 링크 연결 | [LinkPuzzleBoard.cs](../Assets/02_Scripts/PuzzleCore/Module/Board/LinkPuzzleBoard.cs) | [INGAME.md](INGAME.md#콘텐츠와-c-매핑) |
