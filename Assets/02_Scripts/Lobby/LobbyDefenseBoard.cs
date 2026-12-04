@@ -323,6 +323,7 @@ internal sealed class LobbyDefenseBoard
     public bool Cleared => Save.Result == StageResult.Cleared;
     public int RouteLength => _distance[Entrance];
     public bool PreviewSiege { get; private set; }
+    public bool PreviewCutsRoute { get; private set; }
     public int Seconds => Save.Seconds;
     internal int RosterVersion { get; private set; }
     internal int GhostExitSecond { get; private set; } = -1;
@@ -688,6 +689,7 @@ internal sealed class LobbyDefenseBoard
     /// <summary><paramref name="cell"/>에 <paramref name="piece"/>를 놓은 뒤의 경로 길이, 봉쇄(-1), 배치 불가(-2)를 구분한다.</summary>
     public int Preview(int cell, Piece piece = Piece.Archer)
     {
+        PreviewCutsRoute = false;
         if (cell < 0 || cell >= Count || cell == Entrance || cell == Exit || HasUnit(cell))
         {
             return InvalidPlacement;
@@ -695,6 +697,7 @@ internal sealed class LobbyDefenseBoard
         int blocked = piece == Piece.Trap ? -1 : cell;
         FindDistances(_preview, blocked);
         PreviewSiege = _preview[Entrance] < 0;
+        bool cutsRoute = PreviewSiege && _distance[Entrance] >= 0;
         foreach (Monster monster in Save.Monsters)
         {
             if (monster.Cell == cell || StepTowardExit(monster.Cell) == cell)
@@ -704,8 +707,10 @@ internal sealed class LobbyDefenseBoard
             if (_preview[monster.Cell] < 0)
             {
                 PreviewSiege = true;
+                cutsRoute |= _distance[monster.Cell] >= 0;
             }
         }
+        PreviewCutsRoute = cutsRoute;
         return _preview[Entrance];
     }
 

@@ -61,8 +61,8 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
     private int _moving = -1;
     private int _previewLength = -1;
     private int _previewAttackCells = -1;
-    private bool _awaitingRangeConfirmation;
-    private int? _rangeConfirmationPointer;
+    private bool _awaitingPlacementConfirmation;
+    private int? _confirmationPointer;
     private float _elapsed;
     private RectTransform _canvasRect;
     private Vector2 _canvasSize;
@@ -688,7 +688,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         _selectedCard = card;
         _moving = -1;
         _selected = -1;
-        _awaitingRangeConfirmation = false;
+        _awaitingPlacementConfirmation = false;
         _placing = true;
         Refresh();
     }
@@ -780,15 +780,17 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         return row * LobbyDefenseBoard.Width + column;
     }
 
+    private bool PreviewNeedsSiegeConfirmation => _session.Started && !_session.Finished && _session.PreviewCutsRoute;
+
     /// <summary>터치가 시작된 <paramref name="eventData"/> 위치의 후보를 손을 떼기 전에 표시한다.</summary>
     public void OnPointerDown(PointerEventData eventData)
     {
         if (eventData.button == PointerEventData.InputButton.Left)
         {
             OnPointerMove(eventData);
-            if (_awaitingRangeConfirmation)
+            if (_awaitingPlacementConfirmation)
             {
-                _rangeConfirmationPointer = eventData.pointerId;
+                _confirmationPointer = eventData.pointerId;
             }
         }
     }
@@ -809,7 +811,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         if (cell != _selected)
         {
             _selected = cell;
-            _awaitingRangeConfirmation = false;
+            _awaitingPlacementConfirmation = false;
             Refresh();
         }
     }
@@ -817,13 +819,13 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
     /// <summary><paramref name="eventData"/>의 포인터가 전장을 떠나면 터치 후 확인을 기다리는 칸만 유지한다.</summary>
     public void OnPointerExit(PointerEventData eventData)
     {
-        if (!_awaitingRangeConfirmation)
+        if (!_awaitingPlacementConfirmation)
         {
             PreviewCell(-1);
         }
     }
 
-    /// <summary><paramref name="eventData"/>의 셀에 카드를 놓거나 유닛을 옮기며, 첫 사수가 쏠 수 없는 칸은 다시 눌러 확정한다.</summary>
+    /// <summary><paramref name="eventData"/>의 셀에 카드를 놓거나 유닛을 옮기며, 사거리·봉쇄 경고가 뜬 칸은 다시 눌러 확정한다.</summary>
     public void OnPointerClick(PointerEventData eventData)
     {
         int cell = PointerCell(eventData);
@@ -840,16 +842,16 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         else if (_selectedCard != null || _moving >= 0)
         {
             PreviewCell(cell);
-            if (_previewAttackCells == 0)
+            if (_previewAttackCells == 0 || PreviewNeedsSiegeConfirmation)
             {
-                if (!_awaitingRangeConfirmation)
+                if (!_awaitingPlacementConfirmation)
                 {
-                    _awaitingRangeConfirmation = true;
-                    _rangeConfirmationPointer = null;
+                    _awaitingPlacementConfirmation = true;
+                    _confirmationPointer = null;
                     RefreshPlacementControls();
                 }
                 // 경고 전에 이미 누르고 있던 다른 손가락을 떼는 동작은 재확인으로 세지 않는다.
-                if (_rangeConfirmationPointer != eventData.pointerId)
+                if (_confirmationPointer != eventData.pointerId)
                 {
                     return;
                 }
@@ -861,7 +863,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
                 _selectedCard = null;
                 _moving = -1;
                 _selected = -1;
-                _awaitingRangeConfirmation = false;
+                _awaitingPlacementConfirmation = false;
             }
         }
         Refresh();
@@ -884,6 +886,10 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         else if (_selectedCard != null)
         {
             _previewLength = _session.PreviewCard(_selected, _selectedCard, out _previewAttackCells);
+        }
+        if (_previewLength == LobbyDefenseBoard.InvalidPlacement || (_previewAttackCells != 0 && !PreviewNeedsSiegeConfirmation))
+        {
+            _awaitingPlacementConfirmation = false;
         }
         FitBattlefield();
         RefreshStageControls();
@@ -958,7 +964,11 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
             {
                 return "이 칸에는 배치할 수 없습니다";
             }
-            if (_awaitingRangeConfirmation && _previewAttackCells == 0)
+            if (PreviewNeedsSiegeConfirmation)
+            {
+                return _awaitingPlacementConfirmation ? "적이 방어 유닛을 공격합니다 · 같은 칸을 다시 눌러 봉쇄" : "통로 봉쇄 · 적이 방어 유닛을 공격합니다";
+            }
+            if (_awaitingPlacementConfirmation && _previewAttackCells == 0)
             {
                 return "공격 가능 0칸 · 같은 칸을 다시 누르면 배치";
             }
