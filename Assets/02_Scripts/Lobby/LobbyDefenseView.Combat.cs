@@ -101,10 +101,9 @@ internal sealed partial class LobbyDefenseView
     /// <summary>전장이 <paramref name="position"/>으로 스크롤되면 이동 전의 셀 미리보기를 지운다.</summary>
     private void OnFieldScrolled(Vector2 position)
     {
-        if (_placing && _selected >= 0)
+        if (_placing)
         {
-            _selected = -1;
-            Refresh();
+            PreviewCell(-1);
         }
     }
 

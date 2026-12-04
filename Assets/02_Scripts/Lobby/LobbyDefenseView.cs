@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 /// <summary>로비 전투와 경로를 표시하고 보유 카드 배치와 스테이지 진행 입력을 전달한다.</summary>
 [RequireComponent(typeof(CanvasRenderer))]
-internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickHandler, IPointerMoveHandler, IPointerExitHandler
+internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickHandler, IPointerDownHandler, IPointerMoveHandler, IPointerExitHandler
 {
     private const int FieldWidth = 744;
     private const int FieldHeight = FieldWidth * LobbyDefenseBoard.Height / LobbyDefenseBoard.Width;
@@ -57,20 +57,12 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
     private RectTransform _actorsRoot;
     private TMP_Text _waveTime;
     private TMP_Text _summary;
-    private LobbyDefenseBoard.Piece SelectedRole
-    {
-        get
-        {
-            if (_selectedCard == null)
-            {
-                return LobbyDefenseBoard.Piece.Empty;
-            }
-            return _selectedCard.Unit.Role;
-        }
-    }
     private int _selected = -1;
     private int _moving = -1;
     private int _previewLength = -1;
+    private int _previewAttackCells = -1;
+    private bool _awaitingRangeConfirmation;
+    private int? _rangeConfirmationPointer;
     private float _elapsed;
     private RectTransform _canvasRect;
     private Vector2 _canvasSize;
@@ -696,6 +688,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         _selectedCard = card;
         _moving = -1;
         _selected = -1;
+        _awaitingRangeConfirmation = false;
         _placing = true;
         Refresh();
     }
@@ -787,6 +780,19 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         return row * LobbyDefenseBoard.Width + column;
     }
 
+    /// <summary>터치가 시작된 <paramref name="eventData"/> 위치의 후보를 손을 떼기 전에 표시한다.</summary>
+    public void OnPointerDown(PointerEventData eventData)
+    {
+        if (eventData.button == PointerEventData.InputButton.Left)
+        {
+            OnPointerMove(eventData);
+            if (_awaitingRangeConfirmation)
+            {
+                _rangeConfirmationPointer = eventData.pointerId;
+            }
+        }
+    }
+
     /// <summary>배치 후보가 있으면 <paramref name="eventData"/>가 가리키는 칸의 경로를 미리 표시한다.</summary>
     public void OnPointerMove(PointerEventData eventData)
     {
@@ -794,25 +800,30 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         {
             return;
         }
-        int cell = PointerCell(eventData);
-        if (_selected != cell)
+        PreviewCell(PointerCell(eventData));
+    }
+
+    /// <summary>후보가 <paramref name="cell"/>로 바뀌면 이전 칸의 확인을 취소하고 경로와 사거리를 갱신한다.</summary>
+    private void PreviewCell(int cell)
+    {
+        if (cell != _selected)
         {
             _selected = cell;
+            _awaitingRangeConfirmation = false;
             Refresh();
         }
     }
 
-    /// <summary><paramref name="eventData"/>의 포인터가 전장을 떠나면 셀 미리보기를 지운다.</summary>
+    /// <summary><paramref name="eventData"/>의 포인터가 전장을 떠나면 터치 후 확인을 기다리는 칸만 유지한다.</summary>
     public void OnPointerExit(PointerEventData eventData)
     {
-        if (_selected >= 0)
+        if (!_awaitingRangeConfirmation)
         {
-            _selected = -1;
-            Refresh();
+            PreviewCell(-1);
         }
     }
 
-    /// <summary><paramref name="eventData"/>의 셀에 선택한 카드를 즉시 배치하거나 정비 중인 유닛을 옮긴다.</summary>
+    /// <summary><paramref name="eventData"/>의 셀에 카드를 놓거나 유닛을 옮기며, 첫 사수가 쏠 수 없는 칸은 다시 눌러 확정한다.</summary>
     public void OnPointerClick(PointerEventData eventData)
     {
         int cell = PointerCell(eventData);
@@ -828,7 +839,21 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         }
         else if (_selectedCard != null || _moving >= 0)
         {
-            _selected = cell;
+            PreviewCell(cell);
+            if (_previewAttackCells == 0)
+            {
+                if (!_awaitingRangeConfirmation)
+                {
+                    _awaitingRangeConfirmation = true;
+                    _rangeConfirmationPointer = null;
+                    RefreshPlacementControls();
+                }
+                // 경고 전에 이미 누르고 있던 다른 손가락을 떼는 동작은 재확인으로 세지 않는다.
+                if (_rangeConfirmationPointer != eventData.pointerId)
+                {
+                    return;
+                }
+            }
             bool placed = _moving >= 0 ? _session.MoveUnit(_moving, cell) : _session.PlaceCard(cell, _selectedCard);
             if (placed)
             {
@@ -836,6 +861,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
                 _selectedCard = null;
                 _moving = -1;
                 _selected = -1;
+                _awaitingRangeConfirmation = false;
             }
         }
         Refresh();
@@ -850,13 +876,14 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
             _selected = -1;
         }
         _previewLength = LobbyDefenseBoard.InvalidPlacement;
+        _previewAttackCells = -1;
         if (_moving >= 0)
         {
             _previewLength = _session.PreviewMove(_moving, _selected);
         }
         else if (_selectedCard != null)
         {
-            _previewLength = _session.Preview(_selected, SelectedRole);
+            _previewLength = _session.PreviewCard(_selected, _selectedCard, out _previewAttackCells);
         }
         FitBattlefield();
         RefreshStageControls();
@@ -930,6 +957,14 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
             if (_previewLength == LobbyDefenseBoard.InvalidPlacement)
             {
                 return "이 칸에는 배치할 수 없습니다";
+            }
+            if (_awaitingRangeConfirmation && _previewAttackCells == 0)
+            {
+                return "공격 가능 0칸 · 같은 칸을 다시 누르면 배치";
+            }
+            if (_previewAttackCells >= 0)
+            {
+                return $"경로 {_previewLength}칸 · 공격 가능 {_previewAttackCells}칸";
             }
             return _session.PreviewSiege ? "통로 봉쇄 · 방벽 공격" : $"선택한 칸으로 배치하면 경로 {_previewLength}칸";
         }
