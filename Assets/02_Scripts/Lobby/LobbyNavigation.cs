@@ -402,6 +402,10 @@ internal sealed partial class LobbyNavigation : MonoBehaviour
         {
             return;
         }
+        _selectedTags.Clear();
+        _tagInput.SetTextWithoutNotify("");
+        _tagScroll.StopMovement();
+        _tagScroll.horizontalNormalizedPosition = 0f;
         _revealNewestCard = true;
         Select(1);
     }
@@ -539,7 +543,7 @@ internal sealed partial class LobbyNavigation : MonoBehaviour
         RefreshResources();
         if (_current == _target)
         {
-            if (_current < MainPage && _shownRosterVersion != _field.Board.RosterVersion)
+            if (_current < MainPage && !_detailPanel.activeSelf && _shownRosterVersion != _field.Board.RosterVersion)
             {
                 RefreshCatalog(_current);
             }

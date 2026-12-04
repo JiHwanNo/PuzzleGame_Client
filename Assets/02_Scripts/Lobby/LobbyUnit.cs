@@ -7,6 +7,7 @@ internal sealed class LobbyUnit
 {
     private const string CatalogAddress = "LobbyUnitCatalog";
     internal readonly string Name;
+    internal readonly string NameTag;
     internal readonly LobbyDefenseBoard.Piece Role;
     internal readonly string PrefabPath;
     internal readonly int BaseAttack;
@@ -57,6 +58,7 @@ internal sealed class LobbyUnit
         int baseAttack = 0, int baseDefense = 0, int baseHealth = 0, int attackRange = 0)
     {
         Name = name;
+        NameTag = name.Replace(" ", string.Empty);
         Role = role;
         PrefabPath = prefabPath;
         BaseAttack = baseAttack;
@@ -215,4 +217,29 @@ internal sealed class LobbyCard
     internal bool HasGoldStars => GradeIndex == 3;
     internal string Grade => GradeNames[GradeIndex];
     internal string GradeBand => GradeBands[GradeIndex];
+
+    /// <summary><paramref name="tags"/>에 현재 카드의 종류·분류·전투 거리·등급·배치 상태를 표시 순서로 채운다.</summary>
+    internal void GetTags(List<string> tags)
+    {
+        tags.Clear();
+        tags.Add(Unit.NameTag);
+        if (Unit.Role == LobbyDefenseBoard.Piece.Trap)
+        {
+            tags.Add("시설");
+        }
+        else
+        {
+            tags.Add("유닛");
+            if (Unit.Role == LobbyDefenseBoard.Piece.Wall)
+            {
+                tags.Add("근접");
+            }
+            else
+            {
+                tags.Add(Unit.AttackRange >= LobbyUnit.Rabbit.AttackRange ? "장거리" : "원거리");
+            }
+        }
+        tags.Add(HasGoldStars ? "금별3성" : Grade);
+        tags.Add(Cell < 0 ? "미배치" : "배치중");
+    }
 }

@@ -19,6 +19,22 @@ internal sealed partial class LobbyNavigation
     private const float DetailZoomSeconds = .28f;
     private Texture2D _cardFrame;
     private TMP_Text _inventoryTitle;
+    private TMP_Text _emptyInventory;
+    private TMP_InputField _tagInput;
+    private ScrollRect _tagScroll;
+    private TMP_Text _noTagMatches;
+    private readonly List<string> _selectedTags = new List<string>();
+    private readonly List<string> _availableTags = new List<string>();
+    private readonly List<string> _cardTags = new List<string>();
+    private readonly List<LobbyCard> _filteredCards = new List<LobbyCard>();
+    private readonly List<TagChip> _filterChips = new List<TagChip>();
+    private readonly List<TagChip> _detailChips = new List<TagChip>();
+    private string _detailFilter;
+    private TMP_Text _combatTitle;
+    private TMP_Text _combatDescription;
+    private RectTransform _detailTags;
+    private RectTransform _rangeGrid;
+    private readonly List<Image> _rangeCells = new List<Image>();
     private GameObject _detailPanel;
     private InventoryArt _detailArt;
     private LobbyCard _detailCard;
@@ -261,13 +277,23 @@ internal sealed partial class LobbyNavigation
         public LobbyCard Card;
     }
 
+    /// <summary>재사용할 태그 칩의 입력 영역과 현재 연결한 태그를 보관한다.</summary>
+    private sealed class TagChip
+    {
+        public string Tag;
+        public RectTransform Rect;
+        public Image Surface;
+        public TMP_Text Text;
+    }
+
     /// <summary><paramref name="page"/> 안에 보유 카드 수와 손가락·휠로 움직이는 세로 목록을 만든다.</summary>
     private void BuildInventoryList(RectTransform page)
     {
-        _inventoryTitle = Label(page, "보유 카드", .068f, .715f, .96f, .775f, 29);
+        _inventoryTitle = Label(page, "보유 카드", .05f, .715f, .42f, .775f, 27);
         _inventoryTitle.alignment = TextAlignmentOptions.Left;
         _inventoryTitle.fontStyle = FontStyles.Bold;
-        RectTransform scrollArea = Box("InventoryScroll", page, .035f, .018f, .98f, .705f);
+        BuildTagSearch(page);
+        RectTransform scrollArea = Box("InventoryScroll", page, .035f, .018f, .98f, .626f);
         _inventoryScroll = scrollArea.gameObject.AddComponent<ScrollRect>();
         _inventoryViewport = Panel("Viewport", scrollArea, 0, 0, .962f, 1, Color.clear);
         _inventoryViewport.gameObject.AddComponent<RectMask2D>();
@@ -288,18 +314,204 @@ internal sealed partial class LobbyNavigation
         _inventoryScroll.verticalScrollbar = scrollbar;
         _inventoryScroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
         _inventoryScroll.onValueChanged.AddListener(position => RefreshInventoryList(false));
+        _emptyInventory = Label(_inventoryViewport, "조건에 맞는 카드가 없습니다", .04f, .64f, .96f, .84f, 26);
+        _emptyInventory.gameObject.SetActive(false);
+    }
+
+    /// <summary><paramref name="page"/>에 검색어 입력과 가로로 스크롤하는 선택·추천 태그 칩을 구성한다.</summary>
+    private void BuildTagSearch(RectTransform page)
+    {
+        RectTransform input = JellyPanel("TagSearch", page, .43f, .712f, .947f, .78f, Pearl);
+        input.gameObject.SetActive(false);
+        RectTransform area = Box("TextArea", input, .06f, .06f, .94f, .94f);
+        area.gameObject.AddComponent<RectMask2D>();
+        TMP_Text hint = Label(area, "태그 검색", 0, 0, 1, 1, 24);
+        hint.alignment = TextAlignmentOptions.MidlineLeft;
+        hint.color = Lagoon;
+        TMP_Text entry = Label(area, "", 0, 0, 1, 1, 24);
+        entry.alignment = TextAlignmentOptions.MidlineLeft;
+        entry.richText = false;
+        entry.textWrappingMode = TextWrappingModes.NoWrap;
+        _tagInput = input.gameObject.AddComponent<TMP_InputField>();
+        _tagInput.targetGraphic = input.GetComponent<Image>();
+        _tagInput.textViewport = area;
+        _tagInput.textComponent = entry;
+        _tagInput.placeholder = hint;
+        _tagInput.pointSize = 26;
+        _tagInput.lineType = TMP_InputField.LineType.SingleLine;
+        _tagInput.onValueChanged.AddListener(OnTagQueryChanged);
+        input.gameObject.SetActive(true);
+
+        RectTransform strip = Panel("TagChips", page, .05f, .638f, .947f, .703f, Color.clear);
+        strip.gameObject.AddComponent<RectMask2D>();
+        _tagScroll = strip.gameObject.AddComponent<ScrollRect>();
+        _tagScroll.horizontal = true;
+        _tagScroll.vertical = false;
+        _tagScroll.movementType = ScrollRect.MovementType.Clamped;
+        _tagScroll.viewport = strip;
+        _tagScroll.content = Box("Chips", strip, 0, 0, 0, 1);
+        _tagScroll.content.pivot = new Vector2(0, .5f);
+        _noTagMatches = Label(strip, "일치하는 태그가 없습니다", 0, 0, 1, 1, 21);
+        _noTagMatches.alignment = TextAlignmentOptions.Left;
+    }
+
+    /// <summary><paramref name="query"/>가 바뀌면 일치하는 태그의 첫 칩부터 표시한다.</summary>
+    private void OnTagQueryChanged(string query)
+    {
+        RefreshTagChips(query);
+        _tagScroll.StopMovement();
+        _tagScroll.horizontalNormalizedPosition = 0f;
+    }
+
+    /// <summary>획득 순서를 따라 선택한 모든 태그와 일치하는 카드와 보유 목록의 검색 후보를 갱신한다.</summary>
+    private void FilterOwnedCards()
+    {
+        _filteredCards.Clear();
+        _availableTags.Clear();
+        foreach (LobbyCard card in _field.Board.Cards)
+        {
+            card.GetTags(_cardTags);
+            foreach (string tag in _cardTags)
+            {
+                if (!_availableTags.Contains(tag))
+                {
+                    _availableTags.Add(tag);
+                }
+            }
+            bool matches = true;
+            foreach (string selected in _selectedTags)
+            {
+                if (!_cardTags.Contains(selected))
+                {
+                    matches = false;
+                    break;
+                }
+            }
+            if (matches)
+            {
+                _filteredCards.Add(card);
+            }
+        }
+        RefreshTagChips(_tagInput.text);
+    }
+
+    /// <summary>선택한 칩을 앞에 두고 <paramref name="query"/>에 맞는 보유 태그 또는 기본 상태·분류 칩을 이어 붙인다.</summary>
+    private void RefreshTagChips(string query)
+    {
+        string term = query.Replace("#", "").Replace(" ", "").Trim();
+        int count = 0;
+        float offset = 0f;
+        foreach (string selected in _selectedTags)
+        {
+            if (term.Length == 0 || selected.Contains(term))
+            {
+                ShowFilterChip(selected, true, count++, ref offset);
+            }
+        }
+        foreach (string tag in _availableTags)
+        {
+            bool recommended = tag == "미배치" || tag == "배치중" || tag == "유닛" || tag == "시설";
+            bool matches = term.Length == 0 ? recommended : tag.Contains(term);
+            if (matches && !_selectedTags.Contains(tag))
+            {
+                ShowFilterChip(tag, false, count++, ref offset);
+            }
+        }
+        for (int i = count; i < _filterChips.Count; i++)
+        {
+            _filterChips[i].Rect.gameObject.SetActive(false);
+        }
+        bool empty = term.Length > 0 && count == 0;
+        _noTagMatches.gameObject.SetActive(empty);
+        _tagScroll.content.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, offset);
+    }
+
+    /// <summary><paramref name="index"/>번째 칩에 <paramref name="tag"/>와 <paramref name="selected"/> 상태를 적용하고 다음 <paramref name="offset"/>을 구한다.</summary>
+    private void ShowFilterChip(string tag, bool selected, int index, ref float offset)
+    {
+        if (index == _filterChips.Count)
+        {
+            _filterChips.Add(BuildTagChip(_tagScroll.content, false));
+        }
+        TagChip chip = _filterChips[index];
+        BindTagChip(chip, tag, selected);
+        float width = Mathf.Max(84f, chip.Text.GetPreferredValues(chip.Text.text).x + 36f);
+        chip.Rect.anchorMin = new Vector2(0, .03f);
+        chip.Rect.anchorMax = new Vector2(0, .97f);
+        chip.Rect.pivot = new Vector2(0, .5f);
+        chip.Rect.sizeDelta = new Vector2(width, 0);
+        chip.Rect.anchoredPosition = new Vector2(offset, 0);
+        offset += width + 9f;
+    }
+
+    /// <summary><paramref name="parent"/>에 칩을 만들고 <paramref name="detail"/>에 따라 상세 또는 목록 검색으로 입력을 연결한다.</summary>
+    private TagChip BuildTagChip(RectTransform parent, bool detail)
+    {
+        TagChip chip = new TagChip();
+        chip.Rect = JellyPanel("Tag", parent, 0, 0, 1, 1, Mint);
+        chip.Surface = chip.Rect.GetComponent<Image>();
+        chip.Text = Label(chip.Rect, "", .04f, .08f, .96f, .92f, 22);
+        chip.Text.fontSize = 22;
+        chip.Text.textWrappingMode = TextWrappingModes.NoWrap;
+        Button button = chip.Rect.gameObject.AddComponent<Button>();
+        button.targetGraphic = chip.Surface;
+        button.onClick.AddListener(() => SelectTag(chip.Tag, detail));
+        return chip;
+    }
+
+    /// <summary><paramref name="chip"/>에 <paramref name="tag"/>를 표시하고 <paramref name="selected"/>면 선택 색과 해제 표시를 적용한다.</summary>
+    private static void BindTagChip(TagChip chip, string tag, bool selected)
+    {
+        chip.Tag = tag;
+        chip.Rect.gameObject.SetActive(true);
+        LagoonUI.Surface(chip.Surface, selected ? Lagoon : Mint);
+        chip.Text.color = selected ? Pearl : Ink;
+        chip.Text.text = selected ? $"#{tag} ×" : $"#{tag}";
+    }
+
+    /// <summary><paramref name="tag"/> 칩을 목록에서는 전환하고 <paramref name="detail"/>에서 눌렀으면 상세가 닫힌 뒤 필터에 추가한다.</summary>
+    private void SelectTag(string tag, bool detail)
+    {
+        if (detail)
+        {
+            _detailFilter = tag;
+            CloseCardDetail(false);
+            return;
+        }
+        if (!_selectedTags.Remove(tag))
+        {
+            _selectedTags.Add(tag);
+        }
+        ApplyInventoryFilter();
+    }
+
+    /// <summary>새 검색 조건에 맞춰 입력을 비우고 첫 번째 결과와 선택 칩부터 표시한다.</summary>
+    private void ApplyInventoryFilter()
+    {
+        _tagInput.SetTextWithoutNotify("");
+        _tagScroll.StopMovement();
+        _tagScroll.horizontalNormalizedPosition = 0f;
+        _inventoryScroll.StopMovement();
+        _inventoryContent.anchoredPosition = Vector2.zero;
+        RefreshInventoryList(true);
     }
 
     /// <summary>첫 표시 행을 계산하고 <paramref name="refresh"/>면 카드의 보유 정보와 목록 높이도 갱신한다.</summary>
     private void RefreshInventoryList(bool refresh)
     {
+        if (refresh)
+        {
+            FilterOwnedCards();
+        }
         Vector2 size = _inventoryViewport.rect.size;
         float width = (size.x - (InventoryColumns + 1) * InventoryGap) / InventoryColumns;
         if (width <= 0f || size.y <= 0f)
         {
+            // 레이아웃이 잡히기 전에 바뀐 목록도 다음 스크롤 갱신에서 처음부터 그린다.
+            _inventorySize = Vector2.zero;
             return;
         }
-        int count = _field.Board.Cards.Count;
+        int count = _filteredCards.Count;
         int rows = Mathf.CeilToInt((float)count / InventoryColumns);
         float height = width / CardAspect;
         float step = height + InventoryGap;
@@ -307,7 +519,8 @@ internal sealed partial class LobbyNavigation
         if (refresh || layoutChanged)
         {
             _inventorySize = size;
-            _inventoryTitle.text = $"보유 카드 {count}장";
+            _inventoryTitle.text = _selectedTags.Count == 0 ? $"보유 카드 {count}장" : $"검색 결과 {count}장";
+            _emptyInventory.gameObject.SetActive(count == 0);
             float contentHeight = Mathf.Max(size.y, rows * step + InventoryGap);
             _inventoryContent.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, contentHeight);
             float bottom = contentHeight - size.y;
@@ -347,7 +560,7 @@ internal sealed partial class LobbyNavigation
             slot.Rect.gameObject.SetActive(index < count);
             if (index < count)
             {
-                LobbyCard owned = _field.Board.Cards[index];
+                LobbyCard owned = _filteredCards[index];
                 if (refresh || layoutChanged || slot.Card != owned)
                 {
                     BindInventorySlot(slot, owned, index, width);
@@ -495,11 +708,13 @@ internal sealed partial class LobbyNavigation
         RectTransform overlay = Panel("CardDetail", _root, 0, 0, 1, 1, Color.clear);
         _detailPanel = overlay.gameObject;
         _detailShade = overlay.GetComponent<Image>();
-        _detailBounds = Box("DetailCard", overlay, .10f, .46f, .90f, .93f);
+        _detailBounds = Box("DetailCard", overlay, .10f, .555f, .90f, .95f);
         _detailArt = BuildOwnedArt(FitCard("Face", _detailBounds), true);
         RectTransform controls = Box("Controls", overlay, 0, 0, 1, 1);
         _detailControls = controls.gameObject.AddComponent<CanvasGroup>();
+        _detailTags = Box("DetailTags", controls, .055f, .503f, .945f, .55f);
         BuildDetailStats(controls);
+        BuildCombatDetails(controls);
         RectTransform closeArea = Panel("Close", controls, .83f, .865f, .96f, .968f, Color.clear);
         Image closeIcon = Box("Icon", closeArea, .23f, .18f, .77f, .82f).gameObject.AddComponent<Image>();
         closeIcon.sprite = AssetManager.Instance.LoadAsset<Sprite>("LobbyCardBack");
@@ -508,9 +723,9 @@ internal sealed partial class LobbyNavigation
         _detailClose = closeArea.gameObject.AddComponent<Button>();
         _detailClose.targetGraphic = closeIcon;
         _detailClose.onClick.AddListener(() => CloseCardDetail(false));
-        Button replay = CardButton(controls, "Replay", "다시 재생", new Rect(.13f, .065f, .34f, .085f), 31, Mint);
+        Button replay = CardButton(controls, "Replay", "다시 재생", new Rect(.13f, .04f, .34f, .077f), 31, Mint);
         replay.onClick.AddListener(_detailArt.Portrait.PlaySpecial);
-        _detailPlace = CardButton(controls, "Place", "배치하기", new Rect(.51f, .065f, .36f, .085f), 31, Lemon);
+        _detailPlace = CardButton(controls, "Place", "배치하기", new Rect(.51f, .04f, .36f, .077f), 31, Lemon);
         _detailPlace.onClick.AddListener(() => CloseCardDetail(true));
         _detailPanel.SetActive(false);
     }
@@ -518,7 +733,7 @@ internal sealed partial class LobbyNavigation
     /// <summary><paramref name="controls"/>에 등급과 보너스 합계를 안내하고 그 아래 세 능력치의 산출 표를 구성한다.</summary>
     private void BuildDetailStats(RectTransform controls)
     {
-        RectTransform panel = JellyPanel("CardStats", controls, .07f, .163f, .93f, .447f, Pearl);
+        RectTransform panel = JellyPanel("CardStats", controls, .07f, .30f, .93f, .495f, Pearl);
         RectTransform ribbon = JellyPanel("GradeSummary", panel, .024f, .679f, .976f, .975f, Lagoon);
         _detailGrade = Label(ribbon, "", .044f, .45f, .955f, .92f, 34);
         _detailGrade.alignment = TextAlignmentOptions.Left;
@@ -535,6 +750,94 @@ internal sealed partial class LobbyNavigation
         _attackRow = BuildStatRow(panel, "공격력", .37f);
         _defenseRow = BuildStatRow(panel, "방어력", .211f);
         _healthRow = BuildStatRow(panel, "체력", .052f);
+    }
+
+    /// <summary><paramref name="controls"/>에 공격 또는 발동 범위 격자와 실제 전투 동작 설명을 구성한다.</summary>
+    private void BuildCombatDetails(RectTransform controls)
+    {
+        RectTransform panel = JellyPanel("CombatDetails", controls, .07f, .13f, .93f, .293f, Pearl);
+        RectTransform bounds = Box("GridBounds", panel, .034f, .09f, .30f, .91f);
+        _rangeGrid = Box("RangeGrid", bounds, 0, 0, 1, 1);
+        AspectRatioFitter aspect = _rangeGrid.gameObject.AddComponent<AspectRatioFitter>();
+        aspect.aspectRatio = 1f;
+        aspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+        _combatTitle = Label(panel, "", .33f, .58f, .967f, .91f, 27);
+        _combatTitle.alignment = TextAlignmentOptions.Left;
+        _combatTitle.fontStyle = FontStyles.Bold;
+        _combatDescription = Label(panel, "", .33f, .09f, .967f, .58f, 24);
+        _combatDescription.alignment = TextAlignmentOptions.Left;
+    }
+
+    /// <summary><paramref name="card"/>의 사격·접촉·트랩 발동 조건과 해당 장의 효과를 표시한다.</summary>
+    private void BindCombatDetails(LobbyCard card)
+    {
+        LobbyUnit unit = card.Unit;
+        int radius = 0;
+        switch (unit.Role)
+        {
+            case LobbyDefenseBoard.Piece.Archer:
+                radius = unit.AttackRange;
+                _combatTitle.text = $"사격 범위 · {radius}칸";
+                _combatDescription.text = $"1초마다 범위 안에서 출구에 가까운 적 한 기에 피해 {card.TotalAttack}";
+                break;
+            case LobbyDefenseBoard.Piece.Trap:
+                _combatTitle.text = "발동 범위 · 설치 칸";
+                _combatDescription.text = $"적이 밟으면 피해 {card.TotalAttack} · 마비 {LobbyDefenseBoard.GetStunSeconds(card)}초\n재충전 {LobbyDefenseBoard.GetRechargeSeconds(card)}초";
+                break;
+            default:
+                _combatTitle.text = "접촉 범위 · 배치 칸";
+                _combatDescription.text = $"길이 막혀 일반 적이 이 유닛을 공격하면 적에게 피해 {card.TotalAttack}";
+                break;
+        }
+        int diameter = Mathf.Max(3, radius * 2 + 1);
+        int center = diameter / 2;
+        for (int i = 0; i < diameter * diameter; i++)
+        {
+            if (i == _rangeCells.Count)
+            {
+                Image cell = Panel("Cell", _rangeGrid, 0, 0, 1, 1, Mint).GetComponent<Image>();
+                cell.raycastTarget = false;
+                _rangeCells.Add(cell);
+            }
+            int x = i % diameter;
+            int y = i / diameter;
+            Image tile = _rangeCells[i];
+            tile.gameObject.SetActive(true);
+            tile.rectTransform.anchorMin = new Vector2((x + .07f) / diameter, (y + .07f) / diameter);
+            tile.rectTransform.anchorMax = new Vector2((x + .93f) / diameter, (y + .93f) / diameter);
+            int distance = Mathf.Abs(x - center) + Mathf.Abs(y - center);
+            tile.color = distance <= radius ? Lagoon : PageBackground;
+            if (distance == 0)
+            {
+                tile.color = Lemon;
+            }
+        }
+        for (int i = diameter * diameter; i < _rangeCells.Count; i++)
+        {
+            _rangeCells[i].gameObject.SetActive(false);
+        }
+    }
+
+    /// <summary><paramref name="card"/>의 태그를 상세에 표시해 같은 태그를 가진 보유 카드를 바로 찾게 한다.</summary>
+    private void BindDetailTags(LobbyCard card)
+    {
+        card.GetTags(_cardTags);
+        int count = _cardTags.Count;
+        for (int i = 0; i < count; i++)
+        {
+            if (i == _detailChips.Count)
+            {
+                _detailChips.Add(BuildTagChip(_detailTags, true));
+            }
+            TagChip chip = _detailChips[i];
+            BindTagChip(chip, _cardTags[i], false);
+            chip.Rect.anchorMin = new Vector2((i + .013f) / count, 0);
+            chip.Rect.anchorMax = new Vector2((i + .987f) / count, 1);
+        }
+        for (int i = count; i < _detailChips.Count; i++)
+        {
+            _detailChips[i].Rect.gameObject.SetActive(false);
+        }
     }
 
     /// <summary><paramref name="panel"/> 안에서 <paramref name="bottom"/> 높이에 <paramref name="name"/> 행을 만들고 값의 표시 위치를 반환한다.</summary>
@@ -635,6 +938,8 @@ internal sealed partial class LobbyNavigation
     {
         _detailCell = _detailCard.Cell;
         BindOwnedArt(_detailArt, _detailCard);
+        BindDetailTags(_detailCard);
+        BindCombatDetails(_detailCard);
         LobbyUnit unit = _detailCard.Unit;
         _detailGrade.text = $"{_detailCard.Grade}   ·   보너스 합계 +{_detailCard.BonusTotal}";
         _detailGradeBand.text = $"등급 기준 {_detailCard.GradeBand}";
@@ -671,5 +976,14 @@ internal sealed partial class LobbyNavigation
         inventory.blocksRaycasts = true;
         _tabInput.interactable = true;
         _inspectedSlot.Inspect.Select();
+        if (_detailFilter != null)
+        {
+            if (!_selectedTags.Contains(_detailFilter))
+            {
+                _selectedTags.Add(_detailFilter);
+            }
+            _detailFilter = null;
+            ApplyInventoryFilter();
+        }
     }
 }

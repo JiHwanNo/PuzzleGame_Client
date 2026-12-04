@@ -6,8 +6,8 @@
 
 | 찾는 콘텐츠 | 담당 C# 파일 | 주요 메서드·타입·멤버 |
 |---|---|---|
-| 로비 상단 재화·프로필, 상점 카드 뽑기·개별 카드 인벤토리·20×10 전장 배치 모드 | [LobbyNavigation.cs](../Assets/02_Scripts/Lobby/LobbyNavigation.cs) · [LobbyUnit.cs](../Assets/02_Scripts/Lobby/LobbyUnit.cs) · [LobbyDefenseView.cs](../Assets/02_Scripts/Lobby/LobbyDefenseView.cs) | `BuildResourceBar`, `RefreshProfile`, `InitializeCatalog`, `DrawCard`, `RefreshCatalog`, `LobbyCard.Grade`, `SelectCard` |
-| 인벤토리 3열·하단 탭과 교대하는 배치 스크롤의 별·합산 능력치, 상세의 등급 구간과 기본·뽑기 보너스·합계 | [LobbyNavigation.Inventory.cs](../Assets/02_Scripts/Lobby/LobbyNavigation.Inventory.cs) · [LobbyCardPortrait.cs](../Assets/02_Scripts/Lobby/LobbyCardPortrait.cs) | `BuildInventoryList`, `LayoutPlacementArea`, `RefreshBottomBar`, `RefreshPlacementCards`, `BindOwnedArt`, `InspectCard`, `BuildDetailStats`, `BindDetailState`, `ApplyDetailZoom`, `PlaySpecial` |
+| 로비 상단 재화·프로필, 상점 카드 뽑기·개별 카드 인벤토리·20×10 전장 배치 모드 | [LobbyNavigation.cs](../Assets/02_Scripts/Lobby/LobbyNavigation.cs) · [LobbyUnit.cs](../Assets/02_Scripts/Lobby/LobbyUnit.cs) · [LobbyDefenseView.cs](../Assets/02_Scripts/Lobby/LobbyDefenseView.cs) | `BuildResourceBar`, `RefreshProfile`, `InitializeCatalog`, `LobbyCard.GetTags`, `DrawCard`, `RefreshCatalog`, `LobbyCard.Grade`, `SelectCard` |
+| 인벤토리 3열·태그 교집합 검색, 배치 스크롤과 카드 상세의 능력치·범위·발동 조건 | [LobbyNavigation.Inventory.cs](../Assets/02_Scripts/Lobby/LobbyNavigation.Inventory.cs) · [LobbyCardPortrait.cs](../Assets/02_Scripts/Lobby/LobbyCardPortrait.cs) | `BuildInventoryList`, `FilterOwnedCards`, `SelectTag`, `BindCombatDetails`, `LayoutPlacementArea`, `RefreshBottomBar`, `RefreshPlacementCards`, `BindOwnedArt`, `InspectCard`, `BuildDetailStats`, `BindDetailState`, `ApplyDetailZoom`, `PlaySpecial` |
 | 팝업/탭 스택·뒤로 가기·전체 닫기 | [DomainManager.cs](../Assets/02_Scripts/Manager/DomainManager.cs) | `OpenPopup`, `OpenTab`, `Back`, `CloseAll` |
 | 팝업/탭 공통 계약 | [IDomainNode.cs](../Assets/02_Scripts/Manager/IDomainNode.cs) | `IDomainNode` |
 | 팝업 생성·파괴·씬별 등록 | [PopupController.cs](../Assets/02_Scripts/Manager/PopupController.cs) | `CreatePopup`, `DestroyPopup` |
