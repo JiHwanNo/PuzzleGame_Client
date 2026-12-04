@@ -1,5 +1,6 @@
 ﻿using TMPro;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.UI;
@@ -54,11 +55,13 @@ internal sealed partial class LobbyNavigation : MonoBehaviour
     private float _elapsed;
     private bool _motion;
 
-    /// <summary>상점 도감 한 칸에 종류별 초상과 이름, 기본 능력치와 역할을 표시한다.</summary>
+    /// <summary>상점 도감 한 칸에 종류별 초상과 이름, 보유 수량, 기본 능력치와 역할을 표시한다.</summary>
     private sealed class UnitCard
     {
-        public RectTransform Rect;
+        public Image Surface;
+        public Image RoleSurface;
         public RawImage Portrait;
+        public TMP_Text Ownership;
         public TMP_Text Name;
         public TMP_Text BaseStats;
         public TMP_Text Value;
@@ -68,6 +71,7 @@ internal sealed partial class LobbyNavigation : MonoBehaviour
     private sealed class CatalogPage
     {
         public readonly UnitCard[] Cards = new UnitCard[CardsPerPage];
+        public readonly int[] OwnedCounts = new int[CardsPerPage];
         public int Index;
         public TMP_Text PageNumber;
         public Button Previous;
@@ -407,14 +411,17 @@ internal sealed partial class LobbyNavigation : MonoBehaviour
             float bottom = .464f - .272f * (i / 3);
             RectTransform rect = JellyPanel("Unit" + i, parent, left, bottom, left + .289f, bottom + .234f, Pearl);
             UnitCard card = new UnitCard();
-            card.Rect = rect;
+            card.Surface = rect.GetComponent<Image>();
             page.Cards[i] = card;
-            card.Portrait = Square(rect, .745f, .44f);
+            card.Portrait = Square(rect, .70f, .32f);
+            card.Ownership = Label(rect, "", .035f, .857f, .965f, .98f, 19);
+            card.Ownership.fontStyle = FontStyles.Bold;
             card.Name = Label(rect, "", .025f, .38f, .975f, .54f, 26);
             card.Name.fontStyle = FontStyles.Bold;
             card.BaseStats = Label(rect, "", .025f, .225f, .975f, .375f, 18);
             card.BaseStats.fontSizeMin = 8;
             RectTransform role = JellyPanel("Role", rect, .13f, .045f, .87f, .205f, Mint);
+            card.RoleSurface = role.GetComponent<Image>();
             card.Value = Label(role, "", .035f, .08f, .965f, .92f, 22);
             card.Name.fontSizeMin = 8;
             card.Value.fontSizeMin = 8;
@@ -551,12 +558,23 @@ internal sealed partial class LobbyNavigation : MonoBehaviour
         page.Previous.interactable = page.Index > 0;
         page.Next.interactable = page.Index < lastPage;
         page.PageNumber.text = $"{page.Index + 1} / {lastPage + 1}";
+        int firstIndex = page.Index * CardsPerPage;
+        Array.Clear(page.OwnedCounts, 0, page.OwnedCounts.Length);
+        IReadOnlyList<LobbyCard> inventory = _field.Board.Cards;
+        for (int i = 0; i < inventory.Count; i++)
+        {
+            int slot = inventory[i].Kind - firstIndex;
+            if (slot >= 0 && slot < CardsPerPage)
+            {
+                page.OwnedCounts[slot]++;
+            }
+        }
         for (int slot = 0; slot < CardsPerPage; slot++)
         {
-            int index = page.Index * CardsPerPage + slot;
+            int index = firstIndex + slot;
             UnitCard card = page.Cards[slot];
             bool occupied = index < count;
-            card.Rect.gameObject.SetActive(occupied);
+            card.Surface.gameObject.SetActive(occupied);
             if (!occupied)
             {
                 continue;
@@ -574,6 +592,12 @@ internal sealed partial class LobbyNavigation : MonoBehaviour
                 card.Value.text = "트랩";
             }
             _field.SetPortrait(card.Portrait, unit);
+            int copies = page.OwnedCounts[slot];
+            bool isOwned = copies > 0;
+            card.Ownership.text = isOwned ? $"보유 {copies}장" : "미보유";
+            LagoonUI.Surface(card.Surface, isOwned ? Pearl : new Color32(208, 211, 212, 255));
+            LagoonUI.Surface(card.RoleSurface, isOwned ? Mint : new Color32(186, 190, 191, 255));
+            card.Portrait.color = isOwned ? Color.white : new Color32(0, 0, 0, 100);
         }
     }
 
