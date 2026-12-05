@@ -2,19 +2,20 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>대전 상대의 실제 퍼즐과 점수를 전장 우측 최상단의 흑백 UI에 그린다.</summary>
+/// <summary>대전 상대의 실제 퍼즐을 원래 블록 색으로 그려 우측 최상단의 어두운 프레임에 점수와 함께 표시한다.</summary>
 internal sealed class BattleReplayPreview
 {
-    private const float Side = 128f;
+    private const int Side = 176;
     private const float Border = 3f;
     private const float Footer = 22f;
     private const float Inset = 8f;
     internal const float MaxHeight = Inset + Side + Border + Footer;
-    private const int Resolution = 256;
+    internal const float MaxWidth = Inset + Side + 2f * Border;
+    private const int Resolution = Side * 2;
     private readonly RectTransform _panel;
     private readonly Canvas _canvas;
     private readonly RawImage _image;
-    private readonly Material _ink;
+    private readonly Material _previewMaterial;
     private Camera _camera;
     private RenderTexture _target;
     private bool _inField;
@@ -47,8 +48,8 @@ internal sealed class BattleReplayPreview
         Shader shader = AssetManager.Instance.LoadAsset<Shader>("BattleReplayInk");
         if (shader != null)
         {
-            _ink = new Material(shader);
-            _image.material = _ink;
+            _previewMaterial = new Material(shader);
+            _image.material = _previewMaterial;
         }
         Status = Object.Instantiate(template, _panel, false);
         Status.name = "ReplayStatus";
@@ -122,7 +123,7 @@ internal sealed class BattleReplayPreview
         _image.rectTransform.sizeDelta = new Vector2(Side, height);
         _image.uvRect = new Rect(0f, fitted.yMin / Resolution, 1f, fitted.height / Resolution);
         _image.texture = _target;
-        _image.enabled = _ink != null;
+        _image.enabled = true;
     }
 
     /// <summary>미리보기가 소유한 UI와 카메라, 렌더 텍스처와 머티리얼을 해제한다.</summary>
@@ -144,9 +145,9 @@ internal sealed class BattleReplayPreview
             _target.Release();
             Object.Destroy(_target);
         }
-        if (_ink != null)
+        if (_previewMaterial != null)
         {
-            Object.Destroy(_ink);
+            Object.Destroy(_previewMaterial);
         }
     }
 }

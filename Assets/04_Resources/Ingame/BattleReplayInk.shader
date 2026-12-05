@@ -50,19 +50,12 @@ Shader "Puzzle/Battle Replay Ink"
             fixed4 frag(Pixel input) : SV_Target
             {
                 half3 rgb = tex2D(_MainTex, input.uv).rgb;
-                #ifndef UNITY_COLORSPACE_GAMMA
-                    rgb = LinearToGammaSpace(rgb);
-                #endif
-                half light = dot(rgb, half3(0.28h, 0.55h, 0.17h));
-                half3 ink = lerp(half3(0.045h, 0.052h, 0.058h), half3(0.48h, 0.50h, 0.51h), light);
-                #ifndef UNITY_COLORSPACE_GAMMA
-                    ink = GammaToLinearSpace(ink);
-                #endif
+                // 카메라에 합성된 블록 색을 그대로 표시하고 UI의 마스크만 투명도에 반영한다.
                 fixed alpha = input.alpha;
                 #ifdef UNITY_UI_CLIP_RECT
                     alpha *= UnityGet2DClipping(input.canvasPosition, _ClipRect);
                 #endif
-                return fixed4(ink, alpha);
+                return fixed4(rgb, alpha);
             }
             ENDCG
         }

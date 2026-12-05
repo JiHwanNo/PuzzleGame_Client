@@ -106,10 +106,15 @@ internal sealed class BattleHudLayout
         float width = Mathf.Max(1f, safe.width / scale - 36f);
         const float ribbon = 44f;
         const float timeRow = 60f;
-        float reservedTop = !_hasField && _hasOpponent ? 166f : timeRow;
+        bool previewBesideClock = !_hasField && _hasOpponent;
+        float infoWidth = previewBesideClock ? width - BattleReplayPreview.MaxWidth : width;
+        // 구형 대전의 가로 화면에서는 상대 보드 왼쪽 열을 내 퍼즐에 배정해 세로 조작 공간을 확보한다.
+        bool previewInRightColumn = previewBesideClock && safe.width > safe.height;
+        float reservedTop = previewBesideClock && !previewInRightColumn ? BattleReplayPreview.MaxHeight + 5f : timeRow;
         float available = Mathf.Max(1f, top - bottom - reservedTop - ribbon - 12f);
         float boardHeight = _hasField ? available * 0.60f : available;
-        Rect bounds = new Rect(left * scale, bottom * scale, width * scale, boardHeight * scale);
+        float boardWidth = previewInRightColumn ? infoWidth : width;
+        Rect bounds = new Rect(left * scale, bottom * scale, boardWidth * scale, boardHeight * scale);
         Rect fitted = _board.FitBattleBoard(_camera, bounds);
         float pivotY = fitted.yMax / scale + 3f;
         Place(PivotHost, fitted.xMin / scale, pivotY, fitted.width / scale, ribbon);
@@ -117,7 +122,6 @@ internal sealed class BattleHudLayout
         float infoBottom = _hasField ? abovePivot : top - timeRow;
         float fieldBottom = abovePivot + timeRow;
         Place(FieldHost, safe.xMin / scale, fieldBottom, safe.width / scale, Mathf.Max(1f, top - fieldBottom));
-        float infoWidth = !_hasField && _hasOpponent ? width - Mathf.Min(148f, width * 0.24f) : width;
         float clockWidth = Mathf.Min(157f, infoWidth * 0.28f);
         float scoreWidth = Mathf.Min(112f, infoWidth * 0.19f);
         Place(_timer.rectTransform, left, infoBottom + 9f, clockWidth, 40f);

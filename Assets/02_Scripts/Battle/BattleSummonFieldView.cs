@@ -294,10 +294,10 @@ internal sealed class BattleSummonFieldView
         if (PreviewHost != null)
         {
             // 낮은 화면에서는 상대 점수가 읽히는 크기를 우선하고 전장과 겹치는 부분은 HUD가 앞에 그려진다.
-            float previewScale = Mathf.Clamp(size.y * 0.25f / BattleReplayPreview.MaxHeight, 0.78f, 1f);
+            float previewScale = Mathf.Clamp(size.y / (3f * BattleReplayPreview.MaxHeight), 0.78f, 1f);
             previewScale = Mathf.Min(previewScale, size.y / BattleReplayPreview.MaxHeight);
             PreviewHost.localScale = Vector3.one * previewScale;
-            header = Mathf.Max(header, Mathf.Min(BattleReplayPreview.MaxHeight * previewScale, size.y / 3f));
+            header = Mathf.Max(header, Mathf.Min(BattleReplayPreview.MaxHeight * previewScale, size.y * 0.30f));
         }
 
         // 첫 행은 위로 올린 몸통과 공격 자세, 양쪽 끝은 반동, 마지막 행은 체력 바와 무리 표시까지 포함한다.

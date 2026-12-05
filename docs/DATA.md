@@ -19,7 +19,7 @@
 | Rule JSON 및 리플레이에 보관하는 피벗 충전·소모·회복 규칙 | [PivotSettings.cs](../Assets/02_Scripts/Battle/Pivot/PivotSettings.cs) | `Capacity`, `DrainCapacity`, `RefillPercentPerRapidCombo`, `IsValid`, `CopyValidated`, `HasSameRules` |
 | 리플레이 JSON 저장·로드·저장 경로 | [ReplayStorage.cs](../Assets/02_Scripts/PuzzleCore/Module/ReplayStorage.cs) | `Save`, `Load`, `GetReplayDirectoryPath` |
 | 로비 기록 목록과 당시 상대 전장의 재생 | [LobbyNavigation.Replays.cs](../Assets/02_Scripts/Lobby/LobbyNavigation.Replays.cs) · [BattleSummonField.cs](../Assets/02_Scripts/Battle/BattleSummonField.cs) | `OpenBattleHistory`, `HasReplayField`, `PlayHistoryRow`, `ReplayOpponent`, `StopHistoryPlayback` |
-| 대전 상대 보드의 명암 변환 | [BattleReplayPreview.cs](../Assets/02_Scripts/Battle/BattleReplayPreview.cs) · [BattleReplayInk.shader](../Assets/04_Resources/Ingame/BattleReplayInk.shader) | `ShowBoard`, Addressables 주소 `BattleReplayInk` |
+| 대전 상대 보드의 원색 영상 합성과 UI 마스킹 | [BattleReplayPreview.cs](../Assets/02_Scripts/Battle/BattleReplayPreview.cs) · [BattleReplayInk.shader](../Assets/04_Resources/Ingame/BattleReplayInk.shader) | `ShowBoard`, Addressables 주소 `BattleReplayInk` |
 
 ---
 
