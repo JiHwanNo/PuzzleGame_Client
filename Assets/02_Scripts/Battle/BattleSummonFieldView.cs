@@ -47,7 +47,9 @@ internal sealed class BattleSummonFieldView
         public RectTransform Badge;
         public TextMeshProUGUI Number;
         public BattleSummonField.Monster Monster;
-        public int VisibleHealth;
+        public int RemainingHealth;
+        public int PendingDamage;
+        public int VisibleHealth => RemainingHealth + PendingDamage;
         public int Pending;
         public int GroupCount;
         public bool Seen;
@@ -63,7 +65,7 @@ internal sealed class BattleSummonFieldView
     {
         public RaiderActor Actor;
         public float At;
-        public int HealthAfter;
+        public int Damage;
         public bool IsTrap;
     }
 
@@ -385,6 +387,7 @@ internal sealed class BattleSummonFieldView
                 if (_actorsById.TryGetValue(monster.Id, out RaiderActor hidden))
                 {
                     hidden.Monster = monster;
+                    hidden.RemainingHealth = monster.Health;
                     hidden.Companion = false;
                     hidden.GroupCount = 0;
                     hidden.Badge.gameObject.SetActive(false);
@@ -398,10 +401,7 @@ internal sealed class BattleSummonFieldView
             }
             RaiderActor actor = GetRaider(monster);
             actor.Monster = monster;
-            if (actor.Pending == 0)
-            {
-                actor.VisibleHealth = monster.Health;
-            }
+            actor.RemainingHealth = monster.Health;
             RectTransform row = ActorRow(cell);
             if (actor.Root.parent != row)
             {
@@ -441,7 +441,8 @@ internal sealed class BattleSummonFieldView
         actor.Monster = monster;
         actor.GroupCount = 0;
         actor.Pending = 0;
-        actor.VisibleHealth = monster.Health;
+        actor.RemainingHealth = monster.Health;
+        actor.PendingDamage = 0;
         actor.Seen = false;
         actor.Companion = false;
         actor.FacesLeft = false;
@@ -466,10 +467,13 @@ internal sealed class BattleSummonFieldView
             actor.Root.SetParent(ActorRow(hit.TargetCell), false);
             actor.Badge.gameObject.SetActive(false);
         }
-        // 같은 틱의 사격은 카드의 저장 순서로 도착할 수 있어 첫 탄착까지 가장 이른 피격 직전 체력을 보여준다.
-        actor.VisibleHealth = actor.Pending == 0 ? hit.Target.Health : Mathf.Max(actor.VisibleHealth, hit.Target.Health);
+        // 판정이 끝난 체력에 아직 화면에서 도착하지 않은 피해만 더해, 먼저 밟은 트랩과 비행 중인 사격을 각각 표시한다.
+        int remaining = Mathf.Max(0, hit.HealthAfter);
+        int damage = hit.Target.Health - remaining;
+        actor.RemainingHealth = Mathf.Min(actor.RemainingHealth, remaining);
+        actor.PendingDamage += damage;
         float impactTime = hit.IsTrap ? now : now + LobbyDefenseView.ImpactTime;
-        _pendingImpacts.Add(new RaiderImpact { Actor = actor, At = impactTime, HealthAfter = hit.HealthAfter, IsTrap = hit.IsTrap });
+        _pendingImpacts.Add(new RaiderImpact { Actor = actor, At = impactTime, Damage = damage, IsTrap = hit.IsTrap });
         actor.Pending++;
     }
 
@@ -498,9 +502,9 @@ internal sealed class BattleSummonFieldView
             }
             RaiderActor actor = impact.Actor;
             actor.Pending--;
-            actor.VisibleHealth = Mathf.Min(actor.VisibleHealth, impact.HealthAfter);
+            actor.PendingDamage -= impact.Damage;
             actor.RecoilAt = Mathf.Max(actor.RecoilAt, impact.At);
-            if (impact.HealthAfter <= 0 && !actor.Falling)
+            if (actor.VisibleHealth == 0 && !actor.Falling)
             {
                 actor.Falling = true;
                 actor.HitPosition = impact.IsTrap ? ScoutCenter(actor.Monster.Cell) : WalkingPosition(actor, out _);
