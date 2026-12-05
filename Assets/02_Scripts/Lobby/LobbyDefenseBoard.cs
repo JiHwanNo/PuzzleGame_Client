@@ -9,6 +9,7 @@ internal sealed class LobbyDefenseBoard
     public const int Height = 10;
     public const int Entrance = Width * 4;
     public const int Exit = Entrance + Width - 1;
+    public const int SpawnCellCount = 3;
     private const int PuzzleFramesPerGold = GameSpec.LogicFramesPerSecond * 6;
     private const int IdleSecondsPerGold = 60;
     private const int Count = Width * Height;
@@ -112,7 +113,7 @@ internal sealed class LobbyDefenseBoard
         public int Seconds;
         public bool Started;
 
-        /// <summary>저장 좌표를 검증하고 100열 저장본을 처음 열 때만 현재 전장으로 옮긴다.</summary>
+        /// <summary>저장 좌표를 검증하고 스폰 구역의 카드를 회수한 뒤 100열 저장본을 현재 전장으로 옮긴다.</summary>
         internal bool TryRestoreLayout()
         {
             // 성장 기능 이전 저장본에는 모래 목록이 없다.
@@ -132,13 +133,23 @@ internal sealed class LobbyDefenseBoard
                     return false;
                 }
             }
-            if (Version == 2)
-            {
-                return ValidLayout(Width);
-            }
-            if (Version != 1 || !ValidLayout(LegacyWidth))
+            int savedWidth = Version == 1 ? LegacyWidth : Width;
+            if ((Version != 1 && Version != 2) || !ValidLayout(savedWidth))
             {
                 return false;
+            }
+            // 이전 전장에서 합법적으로 놓았던 카드는 같은 장과 성장 수치를 유지한 채 배치만 푼다.
+            int savedEntrance = Entrance / Width * savedWidth;
+            foreach (LobbyCard card in Cards)
+            {
+                if (card.Cell >= savedEntrance && card.Cell < savedEntrance + SpawnCellCount)
+                {
+                    card.Cell = -1;
+                }
+            }
+            if (Version == 2)
+            {
+                return true;
             }
             bool[] blocked = new bool[Count];
             foreach (LobbyCard card in Cards)
@@ -321,6 +332,7 @@ internal sealed class LobbyDefenseBoard
         public int PreviousCell = Entrance;
         public int FacingCell = Entrance + 1;
         public int SpawnSecond;
+        public bool AwaitingSpawnAttack;
         public int StrikeSecond = -1;
         public int Stun;
         [NonSerialized] public int HitSecond;
@@ -396,11 +408,17 @@ internal sealed class LobbyDefenseBoard
                     _lineup[card.Cell] = card;
                 }
             }
+            bool firstSpawnPending = Started && !Finished && Save.StageTime == 0 && Save.Spawned == 1;
             foreach (Monster monster in Save.Monsters)
             {
                 if (!monster.Ghost)
                 {
                     _regularCount++;
+                    // 이전 저장본에도 첫 배치 직후였다면 출현 칸에서의 첫 사격 기회를 복구한다.
+                    if (firstSpawnPending && monster.Cell == Entrance)
+                    {
+                        monster.AwaitingSpawnAttack = true;
+                    }
                 }
             }
         }
@@ -692,13 +710,24 @@ internal sealed class LobbyDefenseBoard
         return card;
     }
 
-    /// <summary>현재 스테이지의 편성에서 다음 적을 입구에 소환한다.</summary>
-    private void SpawnMonster()
+    /// <summary>다음 일반 적을 세 스폰 칸에 순서대로 소환하고 <paramref name="awaitingAttack"/>이면 첫 사격까지 그 칸을 유지한다.</summary>
+    private void SpawnMonster(bool awaitingAttack)
     {
         EnemyKind kind = CurrentPlan.Enemies[Save.Spawned % CurrentPlan.Enemies.Length];
         int cycle = (Stage - 1) / _stages.Length;
         int health = 12 + (int)kind * 6 + cycle * 4;
-        Save.Monsters.Add(new Monster { Kind = kind, Health = health, MaxHealth = health });
+        int spawnCell = Entrance + Save.Spawned % SpawnCellCount;
+        Save.Monsters.Add(new Monster
+        {
+            Kind = kind,
+            Health = health,
+            MaxHealth = health,
+            Cell = spawnCell,
+            PreviousCell = spawnCell,
+            FacingCell = spawnCell + 1,
+            SpawnSecond = Seconds,
+            AwaitingSpawnAttack = awaitingAttack
+        });
         _regularCount++;
         Save.Spawned++;
         Save.LastSpawnTime = Save.StageTime;
@@ -720,7 +749,7 @@ internal sealed class LobbyDefenseBoard
         Save.Escaped = 0;
         Save.StageTime = 0;
         Save.Spawned = 0;
-        SpawnMonster();
+        SpawnMonster(true);
         return true;
     }
 
@@ -753,6 +782,27 @@ internal sealed class LobbyDefenseBoard
     /// <summary><paramref name="cell"/>의 트랩이 다시 작동할 수 있는지 반환한다.</summary>
     public bool IsCharged(int cell) => Seconds >= _lineup[cell].ReadyAt;
 
+    /// <summary><paramref name="cell"/>이 몬스터 전용 스폰 칸인지 확인한다.</summary>
+    internal static bool IsSpawnCell(int cell) => cell >= Entrance && cell < Entrance + SpawnCellCount;
+
+    /// <summary><paramref name="cell"/>에서 <paramref name="range"/> 사거리로 공격할 수 있는 스폰 칸 수를 구한다.</summary>
+    internal static int GetSpawnCoverage(int cell, int range)
+    {
+        if (cell < 0 || cell >= Count)
+        {
+            return 0;
+        }
+        int coverage = 0;
+        for (int target = Entrance; target < Entrance + SpawnCellCount; target++)
+        {
+            if (Separation(cell, target) <= range)
+            {
+                coverage++;
+            }
+        }
+        return coverage;
+    }
+
     /// <summary><paramref name="a"/>와 <paramref name="b"/> 사이의 상하좌우 거리를 구한다.</summary>
     public static int Separation(int a, int b) => Math.Abs(a % Width - b % Width) + Math.Abs(a / Width - b / Width);
 
@@ -760,7 +810,7 @@ internal sealed class LobbyDefenseBoard
     public int Preview(int cell, Piece piece = Piece.Archer)
     {
         PreviewCutsRoute = false;
-        if (cell < 0 || cell >= Count || cell == Entrance || cell == Exit || HasUnit(cell))
+        if (cell < 0 || cell >= Count || IsSpawnCell(cell) || cell == Exit || HasUnit(cell))
         {
             return InvalidPlacement;
         }
@@ -825,7 +875,7 @@ internal sealed class LobbyDefenseBoard
         if (!Started)
         {
             Save.Started = true;
-            SpawnMonster();
+            SpawnMonster(true);
         }
         return true;
     }
@@ -961,7 +1011,7 @@ internal sealed class LobbyDefenseBoard
         }
         if (!SpawnsFinished && NextSpawn == 0)
         {
-            SpawnMonster();
+            SpawnMonster(false);
         }
         foreach (LobbyCard card in Save.Cards)
         {
@@ -986,7 +1036,7 @@ internal sealed class LobbyDefenseBoard
         }
         else if (_regularCount == 0 && SpawnsFinished)
         {
-            SpawnMonster();
+            SpawnMonster(true);
         }
     }
 
@@ -1000,6 +1050,12 @@ internal sealed class LobbyDefenseBoard
         {
             Monster monster = Save.Monsters[i];
             monster.PreviousCell = monster.Cell;
+            if (monster.AwaitingSpawnAttack)
+            {
+                // 전투 시작과 웨이브 전환은 사격 단계 밖에서 소환하므로 첫 사격 판정 뒤부터 이동한다.
+                monster.AwaitingSpawnAttack = false;
+                continue;
+            }
             if (monster.Stun > 0)
             {
                 monster.Stun--;

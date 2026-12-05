@@ -321,9 +321,26 @@ internal sealed partial class LobbyDefenseView
             }
         }
         Rect white = new Rect(0.01f, 0.02f, 0f, 0f);
-        GroundDisc(mesh, LobbyDefenseBoard.Entrance, 0.47f, 0.17f, new Color32(151, 217, 162, 215), white);
+        DrawSpawnCells(mesh, 0);
         GroundDisc(mesh, LobbyDefenseBoard.Exit, 0.47f, 0.17f, new Color32(205, 177, 241, 215), white);
         DrawTraps(mesh);
+    }
+
+    /// <summary><paramref name="mesh"/>에 몬스터가 출현하는 칸을 표시하고 후보 사수의 <paramref name="range"/>가 닿으면 금색으로 강조한다.</summary>
+    private void DrawSpawnCells(VertexHelper mesh, int range)
+    {
+        Rect white = new Rect(0.01f, 0.02f, 0f, 0f);
+        float height = _placing ? 0.31f : 0.19f;
+        for (int offset = 0; offset < LobbyDefenseBoard.SpawnCellCount; offset++)
+        {
+            int cell = LobbyDefenseBoard.Entrance + offset;
+            bool covered = range > 0 && _previewLength != LobbyDefenseBoard.InvalidPlacement &&
+                LobbyDefenseBoard.Separation(_selected, cell) <= range;
+            Color fill = covered ? Honey : new Color32(158, 225, 151, 255);
+            GroundDisc(mesh, cell, 0.40f, height, DeepTeal, white);
+            GroundDisc(mesh, cell, 0.35f, height * 0.79f, fill, white);
+            GroundDisc(mesh, cell, 0.15f, height * 0.52f, DeepTeal, white, 3);
+        }
     }
 
     /// <summary><paramref name="mesh"/>에 실제로 설치된 트랩을 충전 상태에 따라 보라색 보석으로 표시한다.</summary>

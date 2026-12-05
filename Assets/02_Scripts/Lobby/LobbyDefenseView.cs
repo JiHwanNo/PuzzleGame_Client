@@ -61,6 +61,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
     private int _previewLength = -1;
     private int _previewAttackCells = -1;
     private bool _awaitingPlacementConfirmation;
+    private bool _keepSpawnHint;
     private int? _confirmationPointer;
     private float _elapsed;
     private RectTransform _canvasRect;
@@ -841,15 +842,16 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         if (cell != _selected)
         {
             _selected = cell;
+            _keepSpawnHint = false;
             _awaitingPlacementConfirmation = false;
             Refresh();
         }
     }
 
-    /// <summary><paramref name="eventData"/>의 포인터가 전장을 떠나면 터치 후 확인을 기다리는 칸만 유지한다.</summary>
+    /// <summary><paramref name="eventData"/>의 포인터가 전장을 떠나면 탭한 스폰 칸의 안내와 확인 대기 중인 칸을 유지한다.</summary>
     public void OnPointerExit(PointerEventData eventData)
     {
-        if (!_awaitingPlacementConfirmation)
+        if (!_awaitingPlacementConfirmation && !_keepSpawnHint)
         {
             PreviewCell(-1);
         }
@@ -872,6 +874,12 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         else if (_selectedCard != null || _moving >= 0)
         {
             PreviewCell(cell);
+            if (LobbyDefenseBoard.IsSpawnCell(cell))
+            {
+                // 터치 해제 뒤에도 배치 금지 이유를 읽을 수 있도록 선택한 표식을 유지한다.
+                _keepSpawnHint = true;
+                return;
+            }
             if (_previewAttackCells == 0 || PreviewNeedsSiegeConfirmation)
             {
                 if (!_awaitingPlacementConfirmation)
@@ -906,6 +914,10 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         {
             _moving = -1;
             _selected = -1;
+        }
+        if (_selected < 0)
+        {
+            _keepSpawnHint = false;
         }
         _previewLength = LobbyDefenseBoard.InvalidPlacement;
         _previewAttackCells = -1;
@@ -992,6 +1004,10 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         {
             if (_previewLength == LobbyDefenseBoard.InvalidPlacement)
             {
+                if (LobbyDefenseBoard.IsSpawnCell(_selected))
+                {
+                    return "몬스터 스폰 구역 · 카드를 배치할 수 없습니다";
+                }
                 return "이 칸에는 배치할 수 없습니다";
             }
             if (PreviewNeedsSiegeConfirmation)
@@ -1004,7 +1020,8 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
             }
             if (_previewAttackCells >= 0)
             {
-                return $"경로 {_previewLength}칸 · 공격 가능 {_previewAttackCells}칸";
+                int spawnCoverage = LobbyDefenseBoard.GetSpawnCoverage(_selected, _selectedCard.Unit.AttackRange);
+                return $"경로 {_previewLength}칸 · 공격 가능 {_previewAttackCells}칸 · 스폰 {spawnCoverage}/{LobbyDefenseBoard.SpawnCellCount}칸";
             }
             return _session.PreviewSiege ? "통로 봉쇄 · 방벽 공격" : $"선택한 칸으로 배치하면 경로 {_previewLength}칸";
         }
@@ -1018,9 +1035,9 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         }
         if (_fieldScroll.viewport.rect.width < FieldWidth - .01f)
         {
-            return "좌우로 밀어 이동 · 빈 칸을 눌러 배치";
+            return "좌우로 밀어 이동 · 연두색 스폰 구역 밖에 배치";
         }
-        return "배치할 빈 칸을 선택하세요";
+        return "연두색 스폰 구역 밖의 빈 칸을 선택하세요";
     }
 
     /// <summary><paramref name="mesh"/>에 격자, 경로, 유닛과 체력이 표시된 몬스터를 그린다.</summary>
@@ -1057,7 +1074,6 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
             DrawRoute(mesh, true, Honey);
         }
         DrawTraps(mesh);
-        Tile(mesh, LobbyDefenseBoard.Entrance, 0.12f, new Color32(134, 220, 114, 255));
         Tile(mesh, LobbyDefenseBoard.Exit, 0.12f, new Color32(202, 159, 239, 255));
         if (_selected >= 0)
         {
@@ -1066,6 +1082,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
             Tile(mesh, _selected, 0.035f, border);
             Tile(mesh, _selected, 0.105f, Color.white, GroundUV(_selected, _session.HasUnit(_selected)));
         }
+        DrawSpawnCells(mesh, range);
     }
 
     /// <summary><paramref name="cell"/> 위치와 <paramref name="occupied"/>에 맞춰 잔디 또는 흙 아틀라스의 네 무늬 중 하나를 고른다.</summary>
