@@ -60,6 +60,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
     private int _moving = -1;
     private int _previewLength = -1;
     private int _previewAttackCells = -1;
+    private int _previewSpawnCells = -1;
     private bool _awaitingPlacementConfirmation;
     private bool _keepSpawnHint;
     private int? _confirmationPointer;
@@ -811,6 +812,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         return row * LobbyDefenseBoard.Width + column;
     }
 
+    private bool PreviewNeedsRangeConfirmation => _previewAttackCells == 0 && _previewSpawnCells == 0;
     private bool PreviewNeedsSiegeConfirmation => _session.Started && !_session.Finished && _session.PreviewCutsRoute;
 
     /// <summary>터치가 시작된 <paramref name="eventData"/> 위치의 후보를 손을 떼기 전에 표시한다.</summary>
@@ -880,7 +882,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
                 _keepSpawnHint = true;
                 return;
             }
-            if (_previewAttackCells == 0 || PreviewNeedsSiegeConfirmation)
+            if (PreviewNeedsRangeConfirmation || PreviewNeedsSiegeConfirmation)
             {
                 if (!_awaitingPlacementConfirmation)
                 {
@@ -921,6 +923,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         }
         _previewLength = LobbyDefenseBoard.InvalidPlacement;
         _previewAttackCells = -1;
+        _previewSpawnCells = -1;
         if (_moving >= 0)
         {
             _previewLength = _session.PreviewMove(_moving, _selected);
@@ -928,8 +931,12 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         else if (_selectedCard != null)
         {
             _previewLength = _session.PreviewCard(_selected, _selectedCard, out _previewAttackCells);
+            if (_previewAttackCells >= 0)
+            {
+                _previewSpawnCells = LobbyDefenseBoard.GetSpawnCoverage(_selected, _selectedCard.Unit.AttackRange);
+            }
         }
-        if (_previewLength == LobbyDefenseBoard.InvalidPlacement || (_previewAttackCells != 0 && !PreviewNeedsSiegeConfirmation))
+        if (_previewLength == LobbyDefenseBoard.InvalidPlacement || (!PreviewNeedsRangeConfirmation && !PreviewNeedsSiegeConfirmation))
         {
             _awaitingPlacementConfirmation = false;
         }
@@ -1006,7 +1013,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
             {
                 if (LobbyDefenseBoard.IsSpawnCell(_selected))
                 {
-                    return "몬스터 스폰 구역 · 카드를 배치할 수 없습니다";
+                    return "몬스터 스폰 구역 · 4열부터 배치할 수 있습니다";
                 }
                 return "이 칸에는 배치할 수 없습니다";
             }
@@ -1014,14 +1021,13 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
             {
                 return _awaitingPlacementConfirmation ? "적이 방어 유닛을 공격합니다 · 같은 칸을 다시 눌러 봉쇄" : "통로 봉쇄 · 적이 방어 유닛을 공격합니다";
             }
-            if (_awaitingPlacementConfirmation && _previewAttackCells == 0)
+            if (_awaitingPlacementConfirmation && PreviewNeedsRangeConfirmation)
             {
                 return "공격 가능 0칸 · 같은 칸을 다시 누르면 배치";
             }
             if (_previewAttackCells >= 0)
             {
-                int spawnCoverage = LobbyDefenseBoard.GetSpawnCoverage(_selected, _selectedCard.Unit.AttackRange);
-                return $"경로 {_previewLength}칸 · 공격 가능 {_previewAttackCells}칸 · 스폰 {spawnCoverage}/{LobbyDefenseBoard.SpawnCellCount}칸";
+                return $"첫 경로 {_previewLength}칸 · 공격 가능 {_previewAttackCells}칸 · 스폰 {_previewSpawnCells}/{LobbyDefenseBoard.SpawnCellCount}칸";
             }
             return _session.PreviewSiege ? "통로 봉쇄 · 방벽 공격" : $"선택한 칸으로 배치하면 경로 {_previewLength}칸";
         }
@@ -1035,9 +1041,9 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         }
         if (_fieldScroll.viewport.rect.width < FieldWidth - .01f)
         {
-            return "좌우로 밀어 이동 · 연두색 스폰 구역 밖에 배치";
+            return "좌우로 밀어 이동 · 4열부터 배치";
         }
-        return "연두색 스폰 구역 밖의 빈 칸을 선택하세요";
+        return "4열부터 배치할 빈 칸을 선택하세요";
     }
 
     /// <summary><paramref name="mesh"/>에 격자, 경로, 유닛과 체력이 표시된 몬스터를 그린다.</summary>
@@ -1068,6 +1074,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
             }
             Tile(mesh, cell, 0.036f, tint, GroundUV(cell, _session.HasUnit(cell)));
         }
+        DrawSpawnCells(mesh, range);
         DrawRoute(mesh, false, new Color32(29, 169, 185, 255));
         if (_previewLength >= 0)
         {
@@ -1082,7 +1089,6 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
             Tile(mesh, _selected, 0.035f, border);
             Tile(mesh, _selected, 0.105f, Color.white, GroundUV(_selected, _session.HasUnit(_selected)));
         }
-        DrawSpawnCells(mesh, range);
     }
 
     /// <summary><paramref name="cell"/> 위치와 <paramref name="occupied"/>에 맞춰 잔디 또는 흙 아틀라스의 네 무늬 중 하나를 고른다.</summary>
@@ -1119,20 +1125,23 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         float halfHeight = (square ? side : height) * .5f - padding;
         float centerX = area.xMin + (column + .5f) * width;
         float centerY = area.yMax - (cell / LobbyDefenseBoard.Width + .5f) * height;
-        float left = centerX - halfWidth;
-        float right = centerX + halfWidth;
-        float top = centerY + halfHeight;
-        float bottom = centerY - halfHeight;
+        Rect tile = Rect.MinMaxRect(centerX - halfWidth, centerY - halfHeight, centerX + halfWidth, centerY + halfHeight);
+        DrawRect(mesh, tile, shade, uv);
+    }
+
+    /// <summary><paramref name="mesh"/>에 <paramref name="area"/> 영역을 <paramref name="shade"/> 색과 <paramref name="uv"/> 무늬로 그린다.</summary>
+    private static void DrawRect(VertexHelper mesh, Rect area, Color32 shade, Rect uv = default)
+    {
         // 아틀라스 왼쪽 아래 흰 견본은 경로·체력 등 단색 표식에 사용한다.
         if (uv.width == 0f)
         {
             uv = new Rect(0.01f, 0.02f, 0f, 0f);
         }
         int index = mesh.currentVertCount;
-        mesh.AddVert(new Vector3(left, bottom), shade, new Vector2(uv.xMin, uv.yMin));
-        mesh.AddVert(new Vector3(left, top), shade, new Vector2(uv.xMin, uv.yMax));
-        mesh.AddVert(new Vector3(right, top), shade, new Vector2(uv.xMax, uv.yMax));
-        mesh.AddVert(new Vector3(right, bottom), shade, new Vector2(uv.xMax, uv.yMin));
+        mesh.AddVert(new Vector3(area.xMin, area.yMin), shade, new Vector2(uv.xMin, uv.yMin));
+        mesh.AddVert(new Vector3(area.xMin, area.yMax), shade, new Vector2(uv.xMin, uv.yMax));
+        mesh.AddVert(new Vector3(area.xMax, area.yMax), shade, new Vector2(uv.xMax, uv.yMax));
+        mesh.AddVert(new Vector3(area.xMax, area.yMin), shade, new Vector2(uv.xMax, uv.yMin));
         mesh.AddTriangle(index, index + 1, index + 2);
         mesh.AddTriangle(index, index + 2, index + 3);
     }

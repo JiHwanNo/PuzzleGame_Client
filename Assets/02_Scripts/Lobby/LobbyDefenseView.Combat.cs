@@ -329,17 +329,28 @@ internal sealed partial class LobbyDefenseView
     /// <summary><paramref name="mesh"/>에 몬스터가 출현하는 칸을 표시하고 후보 사수의 <paramref name="range"/>가 닿으면 금색으로 강조한다.</summary>
     private void DrawSpawnCells(VertexHelper mesh, int range)
     {
+        Rect board = rectTransform.rect;
+        float cellWidth = board.width / LobbyDefenseBoard.Width;
+        float edge = board.xMin + cellWidth * LobbyDefenseBoard.SpawnColumnCount;
+        DrawRect(mesh, Rect.MinMaxRect(board.xMin, board.yMin, edge, board.yMax), new Color32(40, 146, 109, 95));
+        DrawRect(mesh, Rect.MinMaxRect(edge - cellWidth * 0.045f, board.yMin, edge, board.yMax), DeepTeal);
         Rect white = new Rect(0.01f, 0.02f, 0f, 0f);
-        float height = _placing ? 0.31f : 0.19f;
-        for (int offset = 0; offset < LobbyDefenseBoard.SpawnCellCount; offset++)
+        bool showRange = range > 0 && _previewLength != LobbyDefenseBoard.InvalidPlacement;
+        for (int row = 0; row < LobbyDefenseBoard.Height; row++)
         {
-            int cell = LobbyDefenseBoard.Entrance + offset;
-            bool covered = range > 0 && _previewLength != LobbyDefenseBoard.InvalidPlacement &&
-                LobbyDefenseBoard.Separation(_selected, cell) <= range;
-            Color fill = covered ? Honey : new Color32(158, 225, 151, 255);
-            GroundDisc(mesh, cell, 0.40f, height, DeepTeal, white);
-            GroundDisc(mesh, cell, 0.35f, height * 0.79f, fill, white);
-            GroundDisc(mesh, cell, 0.15f, height * 0.52f, DeepTeal, white, 3);
+            int first = row * LobbyDefenseBoard.Width;
+            int last = first + LobbyDefenseBoard.SpawnColumnCount - 1;
+            if (showRange)
+            {
+                for (int cell = first; cell <= last; cell++)
+                {
+                    if (LobbyDefenseBoard.Separation(_selected, cell) <= range)
+                    {
+                        Tile(mesh, cell, 0.065f, new Color32(255, 220, 85, 205));
+                    }
+                }
+            }
+            GroundDisc(mesh, last, 0.13f, 0.11f, DeepTeal, white, 3);
         }
     }
 

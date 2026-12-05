@@ -9,7 +9,8 @@ internal sealed class LobbyDefenseBoard
     public const int Height = 10;
     public const int Entrance = Width * 4;
     public const int Exit = Entrance + Width - 1;
-    public const int SpawnCellCount = 3;
+    public const int SpawnColumnCount = 3;
+    public const int SpawnCellCount = SpawnColumnCount * Height;
     private const int PuzzleFramesPerGold = GameSpec.LogicFramesPerSecond * 6;
     private const int IdleSecondsPerGold = 60;
     private const int Count = Width * Height;
@@ -139,10 +140,9 @@ internal sealed class LobbyDefenseBoard
                 return false;
             }
             // 이전 전장에서 합법적으로 놓았던 카드는 같은 장과 성장 수치를 유지한 채 배치만 푼다.
-            int savedEntrance = Entrance / Width * savedWidth;
             foreach (LobbyCard card in Cards)
             {
-                if (card.Cell >= savedEntrance && card.Cell < savedEntrance + SpawnCellCount)
+                if (card.Cell >= 0 && card.Cell % savedWidth < SpawnColumnCount)
                 {
                     card.Cell = -1;
                 }
@@ -710,13 +710,25 @@ internal sealed class LobbyDefenseBoard
         return card;
     }
 
-    /// <summary>다음 일반 적을 세 스폰 칸에 순서대로 소환하고 <paramref name="awaitingAttack"/>이면 첫 사격까지 그 칸을 유지한다.</summary>
+    /// <summary><paramref name="spawnIndex"/>번째 일반 적의 출현 칸을 중앙 행에서 바깥으로 정하고, 열을 옮겨 스폰 구역을 한 바퀴 돈다.</summary>
+    private static int GetSpawnCell(int spawnIndex)
+    {
+        int slot = spawnIndex % SpawnCellCount;
+        int rowOrder = slot % Height;
+        int offset = (rowOrder + 1) / 2;
+        int row = Entrance / Width + (rowOrder % 2 == 0 ? -offset : offset);
+        // 열을 매번 바꾸고, 열 행을 다 돈 뒤에는 같은 행의 다음 열을 사용한다.
+        int column = (rowOrder + slot / Height) % SpawnColumnCount;
+        return row * Width + column;
+    }
+
+    /// <summary>다음 일반 적을 스폰 구역에 소환하고 <paramref name="awaitingAttack"/>이면 첫 사격까지 그 칸을 유지한다.</summary>
     private void SpawnMonster(bool awaitingAttack)
     {
         EnemyKind kind = CurrentPlan.Enemies[Save.Spawned % CurrentPlan.Enemies.Length];
         int cycle = (Stage - 1) / _stages.Length;
         int health = 12 + (int)kind * 6 + cycle * 4;
-        int spawnCell = Entrance + Save.Spawned % SpawnCellCount;
+        int spawnCell = GetSpawnCell(Save.Spawned);
         Save.Monsters.Add(new Monster
         {
             Kind = kind,
@@ -783,7 +795,7 @@ internal sealed class LobbyDefenseBoard
     public bool IsCharged(int cell) => Seconds >= _lineup[cell].ReadyAt;
 
     /// <summary><paramref name="cell"/>이 몬스터 전용 스폰 칸인지 확인한다.</summary>
-    internal static bool IsSpawnCell(int cell) => cell >= Entrance && cell < Entrance + SpawnCellCount;
+    internal static bool IsSpawnCell(int cell) => cell >= 0 && cell < Count && cell % Width < SpawnColumnCount;
 
     /// <summary><paramref name="cell"/>에서 <paramref name="range"/> 사거리로 공격할 수 있는 스폰 칸 수를 구한다.</summary>
     internal static int GetSpawnCoverage(int cell, int range)
@@ -793,11 +805,14 @@ internal sealed class LobbyDefenseBoard
             return 0;
         }
         int coverage = 0;
-        for (int target = Entrance; target < Entrance + SpawnCellCount; target++)
+        for (int row = 0; row < Height; row++)
         {
-            if (Separation(cell, target) <= range)
+            for (int column = 0; column < SpawnColumnCount; column++)
             {
-                coverage++;
+                if (Separation(cell, row * Width + column) <= range)
+                {
+                    coverage++;
+                }
             }
         }
         return coverage;
