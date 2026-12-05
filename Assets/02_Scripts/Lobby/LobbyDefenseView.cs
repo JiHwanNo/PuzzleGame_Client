@@ -179,9 +179,11 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         view._canvasRect = (RectTransform)status.canvas.rootCanvas.transform;
         view._backdrop = Element("LobbyBackground", field.transform, 0, 0, 1, 1);
         view._backdrop.SetAsFirstSibling();
-        view._forest = view._backdrop.gameObject.AddComponent<RawImage>();
+        LobbyMeadowImage background = view._backdrop.gameObject.AddComponent<LobbyMeadowImage>();
+        view._forest = background;
         view._placementForest = AssetManager.Instance.LoadAsset<Texture2D>("LobbyForest");
-        view._meadow = AssetManager.Instance.LoadAsset<Texture2D>("LobbyBattleMeadow");
+        view._meadow = AssetManager.Instance.LoadAsset<Texture2D>("LobbyWillowMeadow");
+        background.Bind(view._meadow, viewport);
         view._raiders = AssetManager.Instance.LoadAsset<Texture2D>("LobbyRaiders");
         view._forest.texture = view._meadow;
         view._forest.raycastTarget = false;
@@ -345,9 +347,9 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         _canvasSize = size;
         float scale = Mathf.Min(1f, Mathf.Min(size.x / 780f, size.y / 1400f));
         _backdrop.sizeDelta = size / scale;
-        if (_forest.texture != null)
+        if (_placementForest != null)
         {
-            float ratio = size.x * _forest.texture.height / (size.y * _forest.texture.width);
+            float ratio = size.x * _placementForest.height / (size.y * _placementForest.width);
             float u = Mathf.Min(1f, ratio);
             float v = Mathf.Min(1f, 1f / ratio);
             _forest.uvRect = new Rect((1f - u) / 2f, (1f - v) / 2f, u, v);
