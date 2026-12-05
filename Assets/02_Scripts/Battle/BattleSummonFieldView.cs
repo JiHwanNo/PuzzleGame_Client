@@ -466,10 +466,8 @@ internal sealed class BattleSummonFieldView
             actor.Root.SetParent(ActorRow(hit.TargetCell), false);
             actor.Badge.gameObject.SetActive(false);
         }
-        if (actor.Pending == 0)
-        {
-            actor.VisibleHealth = hit.Target.Health;
-        }
+        // 같은 틱의 사격은 카드의 저장 순서로 도착할 수 있어 첫 탄착까지 가장 이른 피격 직전 체력을 보여준다.
+        actor.VisibleHealth = actor.Pending == 0 ? hit.Target.Health : Mathf.Max(actor.VisibleHealth, hit.Target.Health);
         float impactTime = hit.IsTrap ? now : now + LobbyDefenseView.ImpactTime;
         _pendingImpacts.Add(new RaiderImpact { Actor = actor, At = impactTime, HealthAfter = hit.HealthAfter, IsTrap = hit.IsTrap });
         actor.Pending++;
