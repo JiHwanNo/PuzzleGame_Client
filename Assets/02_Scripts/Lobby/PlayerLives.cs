@@ -25,17 +25,21 @@ internal static class PlayerLives
         return Capacity - (int)((debt + RechargeSeconds - 1) / RechargeSeconds);
     }
 
-    /// <summary>한 개를 사용하면서 진행 중인 충전의 남은 시간을 보존합니다.</summary>
-    /// <param name="now">사용 시점의 UTC 초입니다.</param>
+    /// <summary><paramref name="now"/> UTC 초의 잔량에서 입장 비용을 차감하고 다음 라이프 충전 시각을 보존한다.</summary>
     internal static bool TrySpend(long now)
     {
         int remaining = GetRemaining(now, out int secondsToNext);
-        if (remaining == 0)
+        SpendingCosts costs = SpendingCosts.Current;
+        if (costs == null || remaining < costs.PuzzleEntryLives)
         {
             return false;
         }
-        int missing = Capacity - remaining;
-        long fullAt = now + Math.Max(1, missing) * RechargeSeconds + secondsToNext;
+        int missingAfterSpend = Capacity - remaining + costs.PuzzleEntryLives;
+        long fullAt = now + (long)missingAfterSpend * RechargeSeconds;
+        if (secondsToNext > 0)
+        {
+            fullAt -= RechargeSeconds - secondsToNext;
+        }
         PlayerPrefs.SetString(FullAtKey, fullAt.ToString(CultureInfo.InvariantCulture));
         PlayerPrefs.Save();
         return true;

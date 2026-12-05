@@ -52,6 +52,25 @@ internal sealed partial class LobbyNavigation
     private TMP_Text _goldenText;
     private Button _growthConfirm;
     private Button _goldenOption;
+    private RectTransform _fusionOverlay;
+    private TMP_Text _fusionTitle;
+    private TMP_Text _fusionSummary;
+    private TMP_Text _fusionSelection;
+    private TMP_Text _fusionOdds;
+    private TMP_Text _fusionNote;
+    private TMP_Text _fusionCost;
+    private readonly TMP_Text[] _fusionFirstColumn = new TMP_Text[4];
+    private readonly TMP_Text[] _fusionSecondColumn = new TMP_Text[4];
+    private Button _fusionPrevious;
+    private Button _fusionNext;
+    private Button _fusionCancel;
+    private Button _fusionConfirm;
+    private TMP_Text _fusionCancelText;
+    private readonly List<LobbyCard> _fusionPartners = new List<LobbyCard>();
+    private int _fusionIndex;
+    private int _fusionRosterVersion;
+    private int _fusionGold;
+    private bool _fusionComplete;
     private readonly Button[] _statChoices = new Button[3];
     private static readonly string[] StatNames = { "공격력", "방어력", "체력" };
     private LobbyCard.Stat _growthStat;
@@ -745,17 +764,221 @@ internal sealed partial class LobbyNavigation
         _detailClose = closeArea.gameObject.AddComponent<Button>();
         _detailClose.targetGraphic = closeIcon;
         _detailClose.onClick.AddListener(() => CloseCardDetail(false));
-        Button replay = CardButton(controls, "Replay", "다시 재생", new Rect(.055f, .04f, .21f, .077f), 25, Mint);
+        Button replay = CardButton(controls, "Replay", "다시 재생", new Rect(.04f, .04f, .195f, .077f), 24, Mint);
         replay.onClick.AddListener(_detailArt.Portrait.PlaySpecial);
-        Button salvage = CardButton(controls, "Salvage", "분해", new Rect(.28f, .04f, .18f, .077f), 26, Pearl);
+        Button salvage = CardButton(controls, "Salvage", "분해", new Rect(.245f, .04f, .15f, .077f), 26, Pearl);
         salvage.onClick.AddListener(() => OpenGrowth(true));
-        Button upgrade = CardButton(controls, "Upgrade", "강화", new Rect(.475f, .04f, .20f, .077f), 26, Mint);
+        Button upgrade = CardButton(controls, "Upgrade", "강화", new Rect(.405f, .04f, .15f, .077f), 26, Mint);
         upgrade.onClick.AddListener(() => OpenGrowth(false));
-        _detailPlace = CardButton(controls, "Place", "배치하기", new Rect(.69f, .04f, .255f, .077f), 27, Lemon);
+        Button fuse = CardButton(controls, "Fuse", "합성", new Rect(.565f, .04f, .15f, .077f), 26, Mint);
+        fuse.onClick.AddListener(OpenFusion);
+        _detailPlace = CardButton(controls, "Place", "배치하기", new Rect(.725f, .04f, .235f, .077f), 27, Lemon);
         _detailPlaceText = _detailPlace.GetComponentInChildren<TMP_Text>();
         _detailPlace.onClick.AddListener(ChangeCardPlacement);
         BuildGrowthOverlay(overlay);
+        BuildFusionOverlay(overlay);
         _detailPanel.SetActive(false);
+    }
+
+    /// <summary><paramref name="parent"/>의 카드 상세 위에 합성 재료 선택, 결과 비교와 확정 버튼을 배치한다.</summary>
+    private void BuildFusionOverlay(RectTransform parent)
+    {
+        _fusionOverlay = Panel("Fusion", parent, 0, 0, 1, 1, new Color(.015f, .10f, .12f, .76f));
+        RectTransform sheet = JellyPanel("Sheet", _fusionOverlay, .045f, .14f, .955f, .86f, Pearl);
+        RectTransform header = JellyPanel("Header", sheet, .025f, .835f, .975f, .977f, Lagoon);
+        _fusionTitle = Label(header, "", .035f, .44f, .965f, .95f, 37);
+        _fusionTitle.color = Pearl;
+        _fusionTitle.fontStyle = FontStyles.Bold;
+        _fusionSummary = Label(header, "", .03f, .06f, .97f, .46f, 23);
+        _fusionSummary.color = Mint;
+        _fusionPrevious = CardButton(sheet, "Previous", "이전", new Rect(.055f, .735f, .17f, .073f), 23, Mint);
+        _fusionPrevious.onClick.AddListener(() => ChangeFusionPartner(-1));
+        _fusionNext = CardButton(sheet, "Next", "다음", new Rect(.775f, .735f, .17f, .073f), 23, Mint);
+        _fusionNext.onClick.AddListener(() => ChangeFusionPartner(1));
+        _fusionSelection = Label(sheet, "", .23f, .735f, .77f, .808f, 26);
+        RectTransform table = JellyPanel("Materials", sheet, .04f, .40f, .96f, .715f, PageBackground);
+        for (int i = 0; i < _fusionFirstColumn.Length; i++)
+        {
+            float bottom = .747f - i * .229f;
+            string row = "능력치";
+            if (i > 0)
+            {
+                row = StatNames[i - 1];
+            }
+            Label(table, row, .02f, bottom, .22f, bottom + .20f, 24);
+            _fusionFirstColumn[i] = Label(table, "", .23f, bottom, .585f, bottom + .20f, 24);
+            _fusionSecondColumn[i] = Label(table, "", .59f, bottom, .98f, bottom + .20f, 24);
+        }
+        _fusionFirstColumn[0].fontStyle = FontStyles.Bold;
+        _fusionSecondColumn[0].fontStyle = FontStyles.Bold;
+        _fusionOdds = Label(sheet, "", .045f, .299f, .955f, .395f, 26);
+        _fusionNote = Label(sheet, "", .045f, .217f, .955f, .298f, 22);
+        _fusionCost = Label(sheet, "", .045f, .145f, .955f, .216f, 27);
+        _fusionCost.fontStyle = FontStyles.Bold;
+        _fusionCancel = CardButton(sheet, "Cancel", "취소", new Rect(.055f, .028f, .39f, .10f), 26, Mint);
+        _fusionCancel.onClick.AddListener(CloseFusion);
+        _fusionCancelText = _fusionCancel.GetComponentInChildren<TMP_Text>();
+        _fusionConfirm = CardButton(sheet, "Confirm", "합성 확정", new Rect(.47f, .028f, .475f, .10f), 27, Lemon);
+        _fusionConfirm.onClick.AddListener(ConfirmFusion);
+        _fusionOverlay.gameObject.SetActive(false);
+    }
+
+    /// <summary>선택한 장을 첫 재료로 두고 같은 종류의 미배치 카드 중 첫 상대를 보여준다.</summary>
+    private void OpenFusion()
+    {
+        _fusionComplete = false;
+        _fusionPartners.Clear();
+        _fusionIndex = 0;
+        _detailControls.interactable = false;
+        _detailControls.blocksRaycasts = false;
+        _fusionOverlay.gameObject.SetActive(true);
+        _fusionTitle.text = "카드 합성";
+        _fusionSummary.text = $"{_detailCard.Unit.Name} · 확정하면 재료 두 장이 사라집니다.";
+        _fusionPrevious.gameObject.SetActive(true);
+        _fusionNext.gameObject.SetActive(true);
+        _fusionConfirm.gameObject.SetActive(true);
+        _fusionCancelText.text = "취소";
+        RefreshFusionPartners();
+        _fusionCancel.Select();
+    }
+
+    /// <summary>배치 중이거나 다른 종류인 장을 제외하고, 현재 고른 상대가 남아 있으면 선택을 유지한다.</summary>
+    private void RefreshFusionPartners()
+    {
+        LobbyCard selected = null;
+        if (_fusionPartners.Count > 0)
+        {
+            selected = _fusionPartners[_fusionIndex];
+        }
+        _fusionPartners.Clear();
+        LobbyDefenseBoard board = _field.Board;
+        _fusionRosterVersion = board.RosterVersion;
+        _fusionIndex = 0;
+        for (int i = 0; i < board.Cards.Count; i++)
+        {
+            LobbyCard owned = board.Cards[i];
+            if (owned != _detailCard && owned.Unit == _detailCard.Unit && owned.Cell < 0)
+            {
+                if (owned == selected)
+                {
+                    _fusionIndex = _fusionPartners.Count;
+                }
+                _fusionPartners.Add(owned);
+            }
+        }
+        RefreshFusionPreview();
+    }
+
+    /// <summary>후보 중 <paramref name="offset"/>만큼 앞뒤의 상대 장으로 이동해 미리보기를 갱신한다.</summary>
+    private void ChangeFusionPartner(int offset)
+    {
+        _fusionIndex = Mathf.Clamp(_fusionIndex + offset, 0, _fusionPartners.Count - 1);
+        RefreshFusionPreview();
+    }
+
+    /// <summary>두 재료의 현재 능력치·강화량과 가능한 등급, 강화 손실, 비용을 확인 화면에 표시한다.</summary>
+    private void RefreshFusionPreview()
+    {
+        LobbyDefenseBoard board = _field.Board;
+        _fusionGold = board.Gold;
+        int cost = SpendingCosts.Current.CardFusionGold;
+        _fusionCost.text = $"비용 {cost:N0} 골드   ·   보유 {_fusionGold:N0}";
+        if (_fusionGold >= cost)
+        {
+            _fusionCost.text += $" → {_fusionGold - cost:N0}";
+        }
+        BindFusionMaterial(_fusionFirstColumn, _detailCard, "A");
+        _fusionPrevious.interactable = _fusionIndex > 0;
+        _fusionNext.interactable = _fusionIndex + 1 < _fusionPartners.Count;
+        if (_fusionPartners.Count == 0)
+        {
+            _fusionSelection.text = "합성 상대 없음";
+            _fusionSecondColumn[0].text = "재료 B";
+            for (int i = 1; i < _fusionSecondColumn.Length; i++)
+            {
+                _fusionSecondColumn[i].text = "—";
+            }
+            _fusionOdds.text = "같은 종류의 미배치 카드가 한 장 더 필요합니다.";
+            _fusionNote.text = _detailCard.Cell < 0 ? "" : "배치 중인 카드는 회수한 뒤 합성할 수 있습니다.";
+            _fusionConfirm.interactable = false;
+            return;
+        }
+        LobbyCard partner = _fusionPartners[_fusionIndex];
+        _fusionSelection.text = $"상대 선택   {_fusionIndex + 1} / {_fusionPartners.Count}";
+        BindFusionMaterial(_fusionSecondColumn, partner, "B");
+        LobbyCard.FusionPreview preview = LobbyCard.PreviewFusion(_detailCard, partner);
+        _fusionOdds.text = $"가능 등급   {preview.LowestGrade} ~ {preview.HighestGrade}\n능력치마다 A 또는 B의 값과 강화를 50%씩 계승";
+        _fusionNote.text = $"등급 상한으로 잃을 수 있는 최대 강화량\n공격 {preview.MaxAttackLoss}   방어 {preview.MaxDefenseLoss}   체력 {preview.MaxHealthLoss}";
+        string restriction = board.FusionRestriction(_detailCard, partner);
+        _fusionConfirm.interactable = restriction == null;
+        if (restriction != null)
+        {
+            _fusionCost.text += $"\n{restriction}";
+        }
+    }
+
+    /// <summary><paramref name="column"/>에 재료 <paramref name="name"/>인 <paramref name="card"/>의 보유 순서와 최종값·강화량을 표시한다.</summary>
+    private void BindFusionMaterial(TMP_Text[] column, LobbyCard card, string name)
+    {
+        int position = _field.Board.Save.Cards.IndexOf(card) + 1;
+        column[0].text = $"재료 {name} · {position}번째 장\n{card.Grade}";
+        for (int i = 1; i < column.Length; i++)
+        {
+            LobbyCard.Stat stat = (LobbyCard.Stat)(i - 1);
+            column[i].text = $"{card.TotalStat(stat)}  (강화 +{card.GrowthPoints(stat)})";
+        }
+    }
+
+    /// <summary>두 재료로 한 번만 합성하고 결과 카드의 확정된 등급과 능력치, 남은 골드를 보여준다.</summary>
+    private void ConfirmFusion()
+    {
+        if (_fusionComplete || !_fusionOverlay.gameObject.activeSelf || !_fusionConfirm.interactable)
+        {
+            return;
+        }
+        LobbyCard result = _field.FuseCards(_detailCard, _fusionPartners[_fusionIndex]);
+        if (result == null)
+        {
+            RefreshFusionPartners();
+            return;
+        }
+        _fusionComplete = true;
+        _detailCard = result;
+        BindDetailState();
+        _fusionTitle.text = "합성 결과";
+        _fusionSummary.text = $"{result.Unit.Name} · {result.Grade}";
+        _fusionPrevious.gameObject.SetActive(false);
+        _fusionNext.gameObject.SetActive(false);
+        _fusionSelection.text = "획득한 카드";
+        _fusionFirstColumn[0].text = "최종 능력치";
+        _fusionSecondColumn[0].text = "계승한 강화";
+        for (int i = 1; i < _fusionFirstColumn.Length; i++)
+        {
+            LobbyCard.Stat stat = (LobbyCard.Stat)(i - 1);
+            _fusionFirstColumn[i].text = result.TotalStat(stat).ToString();
+            _fusionSecondColumn[i].text = $"+{result.GrowthPoints(stat)}";
+        }
+        _fusionOdds.text = $"뽑기 보너스 합계 +{result.BonusTotal}   ·   {result.Grade}";
+        _fusionNote.text = "";
+        _fusionCost.text = $"남은 골드   {_field.Board.Gold:N0}";
+        _fusionConfirm.gameObject.SetActive(false);
+        _fusionCancelText.text = "목록으로";
+        _fusionCancel.Select();
+    }
+
+    /// <summary>합성 미리보기를 취소하면 상세로, 확정한 결과를 닫으면 갱신된 보유 목록으로 돌아간다.</summary>
+    private void CloseFusion()
+    {
+        _fusionOverlay.gameObject.SetActive(false);
+        _detailControls.interactable = true;
+        _detailControls.blocksRaycasts = true;
+        if (_fusionComplete)
+        {
+            HideCardDetail();
+            RefreshCatalog(1);
+            return;
+        }
+        _detailClose.Select();
     }
 
     /// <summary><paramref name="parent"/> 위에 상세 입력을 가리는 분해·강화 확인 화면을 만든다.</summary>
@@ -832,7 +1055,7 @@ internal sealed partial class LobbyNavigation
             _statChoices[i].gameObject.SetActive(!_salvaging);
             LagoonUI.Surface((Image)_statChoices[i].targetGraphic, i == (int)_growthStat ? Lemon : Mint);
         }
-        _goldenOption.gameObject.SetActive(!_salvaging && normal < LobbyUnit.Growth.UpgradeCost);
+        _goldenOption.gameObject.SetActive(!_salvaging && normal < SpendingCosts.Current.CardUpgradeSand);
         if (_salvaging)
         {
             string restriction = board.SalvageRestriction(card);
@@ -856,7 +1079,7 @@ internal sealed partial class LobbyNavigation
         _growthPreview.text += $"\n<size=70%>강화 +{points} / +{card.GrowthLimit}   ·   남은 성장 {remaining}</size>";
         string blocked = board.QuoteUpgrade(card, _growthStat, _useGolden, out int regularCost, out int goldenCost);
         int golden = board.Save.GoldenSand;
-        _growthMaterials.text = $"일반 모래   {normal}     황금 모래   {golden}\n강화 비용   모래 {LobbyUnit.Growth.UpgradeCost}개";
+        _growthMaterials.text = $"일반 모래   {normal}     황금 모래   {golden}\n강화 비용   모래 {SpendingCosts.Current.CardUpgradeSand}개";
         if (blocked == null)
         {
             _growthMaterials.text = $"강화 비용   모래 {regularCost + goldenCost}개\n일반 모래   {normal} → {normal - regularCost}\n황금 모래   {golden} → {golden - goldenCost}";
@@ -953,7 +1176,7 @@ internal sealed partial class LobbyNavigation
             case LobbyDefenseBoard.Piece.Archer:
                 radius = unit.AttackRange;
                 _combatTitle.text = $"사격 범위 · {radius}칸";
-                _combatDescription.text = $"1초마다 범위 안에서 출구에 가까운 적 한 기에 피해 {card.TotalAttack}";
+                _combatDescription.text = $"{unit.AttackIntervalSeconds}초마다 범위 안에서 출구에 가까운 적 한 기에 피해 {card.TotalAttack}";
                 break;
             case LobbyDefenseBoard.Piece.Trap:
                 _combatTitle.text = "발동 범위 · 설치 칸";
@@ -1067,6 +1290,17 @@ internal sealed partial class LobbyNavigation
         {
             BindDetailState();
         }
+        if (_fusionOverlay.gameObject.activeSelf && !_fusionComplete)
+        {
+            if (_fusionRosterVersion != _field.Board.RosterVersion)
+            {
+                RefreshFusionPartners();
+            }
+            else if (_fusionGold != _field.Board.Gold)
+            {
+                RefreshFusionPreview();
+            }
+        }
         float target = _detailClosing ? 0f : 1f;
         if (!_detailClosing && _detailProgress == 1f)
         {
@@ -1171,6 +1405,8 @@ internal sealed partial class LobbyNavigation
     private void HideCardDetail()
     {
         _growthOverlay.gameObject.SetActive(false);
+        _fusionOverlay.gameObject.SetActive(false);
+        _fusionPartners.Clear();
         _detailControls.blocksRaycasts = true;
         _detailPanel.SetActive(false);
         _detailCard = null;

@@ -1,6 +1,6 @@
 # PuzleBattleGame 데이터/설정 참고 문서
 
-이 문서는 JSON 필드, 런타임 주입, 저장 호환성을 다룬다. 플레이 규칙은 [게임 사양서](SPEC.md), 구현을 찾는 경로는 [구현 현황](IMPLEMENTATION.md)을 참고한다.
+이 문서는 카드·소비 비용 XML, 퍼즐 규칙 JSON과 저장 호환성을 다룬다. 플레이 규칙은 [게임 사양서](SPEC.md), 구현 경로는 [구현 현황](IMPLEMENTATION.md)을 참고한다.
 
 ## 콘텐츠와 C# 매핑
 
@@ -10,7 +10,8 @@
 
 | 찾는 콘텐츠 | 담당 C# 파일 | 주요 메서드·타입·멤버 |
 |---|---|---|
-| [로비 신규 유닛 명단](../Assets/04_Resources/LobbyUnitCatalog.json), 프리팹, 종류 기본값·성장 규칙과 보유 카드 보너스 | [LobbyUnit.cs](../Assets/02_Scripts/Lobby/LobbyUnit.cs) · [LobbyMain.cs](../Assets/02_Scripts/Lobby/LobbyMain.cs) | `InitializeCatalog`, `Catalog`, `Ghost`, `BaseAttack`, `AttackRange`, `GrowthRules`, `LobbyCard.BonusTotal`, `LobbyCard.GrowthLimit`, `LobbyCard.TotalAttack` |
+| [소비 비용표](../Assets/04_Resources/SpendingCosts.xml)와 세션 적용 | [SpendingCosts.cs](../Assets/02_Scripts/Manager/SpendingCosts.cs) · [입장 라이프](../Assets/02_Scripts/Lobby/PlayerLives.cs) | `SpendingCosts.TryParse`, `Apply`, `PlayerLives.TrySpend` |
+| [카드 종류·기본 능력치·성장 규칙](../Assets/04_Resources/LobbyUnitCatalog.xml), 보유 카드 복원과 전투 반영 | [LobbyUnit.cs](../Assets/02_Scripts/Lobby/LobbyUnit.cs) · [LobbyDefenseBoard.cs](../Assets/02_Scripts/Lobby/LobbyDefenseBoard.cs) | `Catalog`, `Starters`, `TryGetById`, `ResolveUnit`, `LobbyCard.TotalAttack`, `TryRestoreLayout`, `CaptureDefense` |
 | Rule/Stage 로드·사양 병합·시드 생성 | [StageInjection.cs](../Assets/02_Scripts/StageMapTool/StageInjection.cs) | `MakeGameSpec`, `MakeGameSpecFromData`, `TryBuildRuleSpec`, `TryResolveStage`, `SetPreparedBattle`, `GetGameSpec`, `SetReplayData` |
 | 게임 사양·스테이지·셀 데이터 정의 | [GameSpec.cs](../Assets/02_Scripts/PuzzleCore/Module/GameSpec.cs) | `GameSpec`, `GameSpec.mode`, `GameSpec.pivotSettings`, `UseLegacyAutomaticCombos`, `UseRecordedBattleDuration`, `UseLegacyNumericRules`, `UseLegacyLinkLayout`, `BattleFrameCount`, `StageData`, `HasValidCoordinates`, `CellData`, `GetBlock` |
 | 규칙·블럭·목표 데이터, enum, 좌표, 입력 기록 | [PuzzleDefine.cs](../Assets/02_Scripts/PuzzleCore/Module/PuzzleDefine.cs) | `GameRuleContainer`, `RuleData`, `BlockData`, `ObjectiveData`, `GridPos`, `InputRecord`, `InputEndRecord` |
@@ -22,7 +23,13 @@
 
 ## 데이터 흐름
 
-로비 진입 시 `AssetManager`가 주소 `LobbyUnitCatalog`의 JSON을 읽는다. 각 항목의 `id`는 `Prefab/LobbyRoster/` 아래 프리팹 이름과 일치하며, `name`은 표시 이름이다. `role`이 `Archer`나 `Wall`이면 카드 뽑기 대상에 포함하고, `Ghost`는 경로 점검에 사용한다. 종류별 기본 능력치와 사거리는 `LobbyUnit`에 정의한다. 기존 저장 필드 `LobbyCard.Attack`·`Defense`·`Health`는 각 카드의 뽑기 보너스다. `growth`가 분해 보상·강화 비용·상한을 정한다. 카드의 `AttackGrowth`·`DefenseGrowth`·`HealthGrowth`는 뽑기 이후 투자한 점수이며 등급 산정에서 제외한다. [카드 보너스와 등급](LOBBY-CARDS.md#뽑기-보너스와-별-등급)
+첫 로비 진입 전 `Main.EnsureLobbyData`가 Addressables 카탈로그의 변경을 확인·적용한 뒤 `AssetManager`를 통해 두 XML의 원문을 읽는다. 두 표의 검증이 끝나야 유저 저장을 열 수 있다. 오류 화면에서 재시도하면 카탈로그부터 다시 조회한다. 현재 프로필은 로컬 번들을 사용한다. 앱을 다시 배포하지 않고 값을 바꾸려면 원격 카탈로그와 데이터 번들의 배포 주소를 설정하고 해당 콘텐츠를 게시한다. [로딩 사양](GAME-FLOW.md#로딩)
+
+[소비 비용표](../Assets/04_Resources/SpendingCosts.xml)는 카드 뽑기·합성의 골드, 능력치 1회 강화의 모래, 퍼즐 입장의 라이프 수량을 담는다. 각 항목은 양의 정수이고 입장 비용은 최대 라이프 이하다. 유저의 실제 잔액은 거래와 함께 유저 데이터에 기록한다. [재화 사양](ITEMS-AND-CURRENCIES.md)
+
+[카드 XML](../Assets/04_Resources/LobbyUnitCatalog.xml)의 `Cards`에 각 종류의 고정 ID, 표시명, 역할, 초상·프리팹, 기본 공격력·방어력·체력, 사거리와 역할별 시간을 지정한다. 사수의 공격 주기, 트랩의 마비·재충전은 초 단위다. `Starters`는 신규 유저에게 지급할 카드 ID 목록이다. `Draw`는 능력치별 뽑기 보너스의 최댓값, `Grades`는 보너스 합계의 등급 경계, `Growth`는 등급당 분해 보상과 강화 상한이다.
+
+보유 카드와 전용 모래는 고정 ID를 저장한다. 프리팹을 교체하거나 표시 순서를 바꿔도 ID는 유지한다. ID가 없는 옛 저장은 XML의 `legacyKind`로 복원한다. 새 세션에서 보유 장의 뽑기 보너스·강화량에 최신 기본값을 더하고, 이미 기록한 배틀은 당시 방어선 값을 사용한다. 보유한 종류가 XML에서 빠졌으면 로비 복원을 멈추고 기존 저장을 보존한다. [카드 보너스와 등급](LOBBY-CARDS.md#뽑기-보너스와-별-등급)
 
 `ReplayData.pivotSettings`에는 플레이 시작 시 검증한 피벗 설정 복사본을 저장한다. 재생은 기록된 설정을 사용하고, 해당 필드가 없는 기존 기록은 기본값으로 피벗 게이지를 계산한다. 입력 저장 형식의 `formatVersion`은 유지하고, 콤보 판정 차이는 `comboRuleVersion`, 시간·점수 계산 차이는 `numericRuleVersion`으로 구분한다. 값의 단위와 누락 처리 방식은 [피벗 설정 필드](RULES-AND-STAGES.md#피벗-게임-데이터)를 참고한다.
 
@@ -141,7 +148,7 @@ GameSpec
 | `ScoutStepFrames` | int | 양쪽 전장의 정찰병이 한 칸 걷는 논리 틱 수. 첫 기록은 GameScene의 `PuzzleGameController._scoutStepFrames`를 저장하고 대전·재도전은 상대 기록의 값을 복원한다. 필드가 없거나 0이면 50틱, 음수인 배틀 기록은 배제한다. |
 | `finalScore` | int | 재생 결과와 비교할 최종 점수. 새 규칙은 int.MaxValue에서 포화 |
 | `ruleFingerprint` | string | 파싱한 Rule 내용의 해시. 값이 있는 기록은 현재 내용과 일치해야 대전 상대로 선택한다. |
-| `playerDefense`, `opponentDefense` | BattleDefenseSnapshot | 이번 판 시작 당시 각자의 20×10 배치. 버전 1에 입·출구, 최단 경로 길이(봉쇄 −1), 배치 셀·종류·합산 능력치·잔여 체력·사거리와 트랩 마비·재충전·잔여 시간을 저장한다. 다음 상대에게는 기록 주인의 방어선을 전달한다. 첫 판과 구형 기록에는 상대 배치가 없을 수 있다. |
+| `playerDefense`, `opponentDefense` | BattleDefenseSnapshot | 각자의 20×10 입·출구, 경로 길이(봉쇄 −1), 배치 카드·능력치·사거리와 트랩 마비·재충전·잔여 시간을 저장한다. 버전 2는 카드별 `AttackIntervalFrames`에 사격 주기(0이면 사격 없음)를 기록한다. 버전 1에서는 사거리 2 이상인 기존 원거리 카드의 50틱 주기를 복원한다. 첫 판과 구형 기록에는 상대 배치가 없을 수 있다. |
 | `pivotSettings` | PivotSettings | 대전 시작 당시 피벗 설정 복사본. 없는 기존 기록은 기본값 사용 |
 | `ruleAddress` | string | 규칙 JSON의 Addressable 에셋 주소 |
 | `stageAddress` | string | 원본 스테이지 주소 또는 편집기 스테이지 키 |

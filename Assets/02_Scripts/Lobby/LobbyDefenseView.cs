@@ -36,7 +36,6 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         return _session.CaptureDefense();
     }
 
-    internal static bool HasSavedProgress => PlayerPrefs.HasKey(SaveKey);
     private Button _stageButton;
     private TMP_Text _stageAction;
     private GameObject _play;
@@ -125,6 +124,16 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
                 }
                 if (saved == null || !saved.TryRestoreLayout())
                 {
+                    if (saved != null)
+                    {
+                        string incompatibleCard = saved.FindIncompatibleCard();
+                        if (incompatibleCard != null)
+                        {
+                            Debug.LogError($"[로비] 현재 게임 데이터로 보유 카드 '{incompatibleCard}'를 복원할 수 없습니다.");
+                            status.text = "보유 카드와 게임 데이터가 맞지 않습니다. 업데이트 후 다시 실행해 주세요.";
+                            return null;
+                        }
+                    }
                     PlayerPrefs.SetString(SaveKey + ".Recovery", json);
                     Debug.LogWarning("[로비] 복구할 수 없는 저장본을 별도로 보관하고 새 방어전을 시작합니다.");
                     saved = null;
@@ -279,6 +288,23 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         return true;
     }
 
+    /// <summary><paramref name="first"/>와 <paramref name="second"/>를 합성하면 두 재료의 제거와 결과 카드, 골드 잔액을 함께 저장한다.</summary>
+    internal LobbyCard FuseCards(LobbyCard first, LobbyCard second)
+    {
+        LobbyCard result = _session.TryFuse(first, second);
+        if (result == null)
+        {
+            return null;
+        }
+        if (_selectedCard == first || _selectedCard == second)
+        {
+            _selectedCard = null;
+        }
+        SaveProgress();
+        Refresh();
+        return result;
+    }
+
     /// <summary><paramref name="card"/>의 <paramref name="stat"/> 강화에 성공하면 <paramref name="useGolden"/> 선택에 따른 지출과 상승값을 함께 저장한다.</summary>
     internal bool UpgradeCard(LobbyCard card, LobbyCard.Stat stat, bool useGolden)
     {
@@ -406,12 +432,12 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
     internal void SetPortrait(RawImage icon, LobbyUnit unit)
     {
         icon.texture = null;
-        if (unit == LobbyUnit.Rabbit)
+        if (unit.Visual == LobbyUnit.VisualStyle.RabbitAtlas)
         {
             icon.texture = _archerSheet;
             icon.uvRect = PoseRegion(1, false);
         }
-        else if (unit == LobbyUnit.Trap)
+        else if (unit.Visual == LobbyUnit.VisualStyle.TrapIcon)
         {
             icon.texture = CardIcons;
             icon.uvRect = CardIconRegion(3);
@@ -439,7 +465,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         art.Prefab = AssetManager.Instance.LoadResource<GameObject>(unit.PrefabPath);
         if (art.Prefab != null)
         {
-            if (unit == LobbyUnit.Turtle)
+            if (unit.Visual == LobbyUnit.VisualStyle.TurtleRig)
             {
                 Transform portrait = art.Prefab.transform.Find("SE/Weight/Chest/SEArt");
                 if (portrait != null)
@@ -463,11 +489,15 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
     /// <summary><paramref name="unit"/>을 전장의 색 표식 대신 캐릭터로 그릴 수 있는지 확인한다.</summary>
     private bool HasUnitArt(LobbyUnit unit)
     {
-        if (unit == LobbyUnit.Rabbit)
+        if (unit == null)
+        {
+            return false;
+        }
+        if (unit.Visual == LobbyUnit.VisualStyle.RabbitAtlas)
         {
             return _archerSheet != null;
         }
-        return unit != null && unit.PrefabPath != null && GetArt(unit).Prefab != null;
+        return unit.PrefabPath != null && GetArt(unit).Prefab != null;
     }
 
     /// <summary><paramref name="direction"/> 열의 대기 또는 <paramref name="action"/> 동작 칸을 UV로 반환한다.</summary>
@@ -521,7 +551,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
     /// <summary><paramref name="unit"/>의 <paramref name="cell"/> 교전 방향과 실제 역할을 <paramref name="size"/> 크기의 배우에 반영한다.</summary>
     private void ShowUnit(LobbyUnit unit, int cell, float size)
     {
-        if (unit == LobbyUnit.Rabbit)
+        if (unit.Visual == LobbyUnit.VisualStyle.RabbitAtlas)
         {
             int used = _visibleCells.Count;
             if (used == _unitIcons.Count)

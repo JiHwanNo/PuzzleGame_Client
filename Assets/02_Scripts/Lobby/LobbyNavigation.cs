@@ -315,7 +315,7 @@ internal sealed partial class LobbyNavigation : MonoBehaviour
         {
             _barGold = gold;
             _goldAmount.text = gold.ToString("N0", CultureInfo.InvariantCulture);
-            _draw.interactable = gold >= LobbyDefenseBoard.DrawCost;
+            _draw.interactable = gold >= SpendingCosts.Current.CardDrawGold;
         }
 
         UserDataManager user = UserDataManager.Instance;
@@ -402,7 +402,7 @@ internal sealed partial class LobbyNavigation : MonoBehaviour
     private void BuildShop(RectTransform parent)
     {
         CatalogPage page = _shop;
-        _draw = CardButton(parent, "Draw", $"카드 뽑기 · {LobbyDefenseBoard.DrawCost} 골드",
+        _draw = CardButton(parent, "Draw", $"카드 뽑기 · {SpendingCosts.Current.CardDrawGold} 골드",
             Rect.MinMaxRect(.235f, .71f, .765f, .779f), 26, Lemon);
         _draw.onClick.AddListener(DrawCard);
         for (int i = 0; i < CardsPerPage; i++)
@@ -563,7 +563,7 @@ internal sealed partial class LobbyNavigation : MonoBehaviour
         IReadOnlyList<LobbyCard> inventory = _field.Board.Cards;
         for (int i = 0; i < inventory.Count; i++)
         {
-            int slot = inventory[i].Kind - firstIndex;
+            int slot = inventory[i].Unit.CatalogIndex - firstIndex;
             if (slot >= 0 && slot < CardsPerPage)
             {
                 page.OwnedCounts[slot]++;

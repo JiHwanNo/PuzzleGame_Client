@@ -56,8 +56,9 @@
 | 찾는 기능·수정할 내용 | 먼저 볼 C# 파일 | 관련 코드 전체 표 |
 |---|---|---|
 | 로비 방치형 디펜스·카드 배치·스테이지 편성 | [LobbyMain.cs](../Assets/02_Scripts/Lobby/LobbyMain.cs) | [UI.md](UI.md#콘텐츠와-c-매핑) |
-| 로비 하단 메뉴·페이지 슬라이드·인벤토리 태그 검색·카드 상세·분해·강화 | [탭](../Assets/02_Scripts/Lobby/LobbyNavigation.cs) · [인벤토리](../Assets/02_Scripts/Lobby/LobbyNavigation.Inventory.cs) | [UI.md](UI.md#콘텐츠와-c-매핑) |
-| 로비 보유 카드·등급·캐릭터 목록·프리팹 | [LobbyUnit.cs](../Assets/02_Scripts/Lobby/LobbyUnit.cs) | [UI.md](UI.md#콘텐츠와-c-매핑) |
+| 로비 하단 메뉴·페이지 슬라이드·인벤토리 태그 검색·카드 상세·분해·강화·합성 | [탭](../Assets/02_Scripts/Lobby/LobbyNavigation.cs) · [인벤토리](../Assets/02_Scripts/Lobby/LobbyNavigation.Inventory.cs) | [UI.md](UI.md#콘텐츠와-c-매핑) |
+| 카드 뽑기·합성·강화와 퍼즐 입장 비용 | [SpendingCosts.cs](../Assets/02_Scripts/Manager/SpendingCosts.cs) · [비용 XML](../Assets/04_Resources/SpendingCosts.xml) | [DATA.md](DATA.md#콘텐츠와-c-매핑) |
+| 카드 ID·종류별 능력치·시작 지급·등급·보유 카드 복원 | [카드 XML](../Assets/04_Resources/LobbyUnitCatalog.xml) · [LobbyUnit.cs](../Assets/02_Scripts/Lobby/LobbyUnit.cs) | [DATA.md](DATA.md#콘텐츠와-c-매핑) |
 | 스테이지·90초 대전 준비 팝업·슬롯·라이프 | [PopupReady.cs](../Assets/02_Scripts/UI/Popup/PopupReady.cs) | [UI.md](UI.md#콘텐츠와-c-매핑) |
 | 로비 복귀 시 퍼즐·방치 골드 정산 | [LobbyDefenseBoard.cs](../Assets/02_Scripts/Lobby/LobbyDefenseBoard.cs) | [자리 비움과 복귀](LOBBY-DEFENSE.md#5-자리-비움과-복귀) |
 | 로비 튜토리얼·대전 진입·방어선 복사와 봉쇄 확인 | [LobbyMain.cs](../Assets/02_Scripts/Lobby/LobbyMain.cs) | [UI.md](UI.md#준비-팝업의-플레이-진입) |

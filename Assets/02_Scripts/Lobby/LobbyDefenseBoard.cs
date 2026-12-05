@@ -9,20 +9,19 @@ internal sealed class LobbyDefenseBoard
     public const int Height = 10;
     public const int Entrance = Width * 4;
     public const int Exit = Entrance + Width - 1;
-    public const int DrawCost = 15;
     private const int PuzzleFramesPerGold = GameSpec.LogicFramesPerSecond * 6;
     private const int IdleSecondsPerGold = 60;
-    public const int Range = 2;
     private const int Count = Width * Height;
     public const int InvalidPlacement = -2;
-    private const int StunSeconds = 2;
-    private const int RechargeSeconds = 6;
 
     /// <summary><paramref name="trap"/>의 방어 보너스를 반영한 마비 지속 시간을 구한다.</summary>
-    internal static int GetStunSeconds(LobbyCard trap) => StunSeconds + (trap.Defense + trap.DefenseGrowth) / 5;
+    internal static int GetStunSeconds(LobbyCard trap) =>
+        (int)Math.Min(int.MaxValue / GameSpec.LogicFramesPerSecond,
+            trap.Unit.StunSeconds + ((long)trap.Defense + trap.DefenseGrowth) / trap.Unit.BonusPointsPerSecond);
 
     /// <summary><paramref name="trap"/>의 체력 보너스를 반영한 재충전 시간을 구한다.</summary>
-    internal static int GetRechargeSeconds(LobbyCard trap) => Math.Max(1, RechargeSeconds - (trap.Health + trap.HealthGrowth) / 5);
+    internal static int GetRechargeSeconds(LobbyCard trap) =>
+        Math.Max(1, trap.Unit.RechargeSeconds - (trap.Health + trap.HealthGrowth) / trap.Unit.BonusPointsPerSecond);
     /// <summary>빈 땅, 공격 유닛, 길막 유닛, 통과 가능한 트랩을 구분한다.</summary>
     internal enum Piece { Empty, Archer, Wall, Trap }
     /// <summary>스테이지 편성에서 체력과 봉쇄 공격력이 다른 세 종류의 적을 구분한다.</summary>
@@ -185,6 +184,28 @@ internal sealed class LobbyDefenseBoard
             return true;
         }
 
+        /// <summary>현재 정의로 복원할 수 없는 보유 카드의 고정 ID 또는 옛 번호를 반환한다.</summary>
+        internal string FindIncompatibleCard()
+        {
+            if (Cards != null)
+            {
+                foreach (LobbyCard card in Cards)
+                {
+                    if (card != null && (!card.ResolveUnit() || !CanRepresentStats(card)))
+                    {
+                        return string.IsNullOrEmpty(card.UnitKey) ? $"#{card.Kind}" : card.UnitKey;
+                    }
+                }
+            }
+            return null;
+        }
+
+        /// <summary>새 기본값에 <paramref name="card"/>의 과거 보너스와 강화량을 더할 때 전투 정수 범위를 넘지 않는지 검사한다.</summary>
+        private static bool CanRepresentStats(LobbyCard card) =>
+            (long)card.Unit.BaseAttack + card.Attack + card.AttackGrowth <= int.MaxValue &&
+            (long)card.Unit.BaseDefense + card.Defense + card.DefenseGrowth <= int.MaxValue &&
+            (long)card.Unit.BaseHealth + card.Health + card.HealthGrowth <= int.MaxValue;
+
         /// <summary>해당 저장본의 <paramref name="width"/>를 기준으로 카드와 적의 좌표 및 진행 수치를 검사한다.</summary>
         private bool ValidLayout(int width)
         {
@@ -200,10 +221,9 @@ internal sealed class LobbyDefenseBoard
             foreach (LobbyCard card in Cards)
             {
                 if (card == null || !card.ResolveUnit() ||
-                    card.Attack < 0 || card.Attack > 10 || card.Defense < 0 || card.Defense > 10 || card.Health < 0 || card.Health > 10 ||
-                    card.AttackGrowth < 0 || card.AttackGrowth > int.MaxValue - card.Unit.BaseAttack - card.Attack ||
-                    card.DefenseGrowth < 0 || card.DefenseGrowth > int.MaxValue - card.Unit.BaseDefense - card.Defense ||
-                    card.HealthGrowth < 0 || card.HealthGrowth > int.MaxValue - card.Unit.BaseHealth - card.Health ||
+                    card.Attack < 0 || card.Attack > LobbyUnit.MaxSupportedBonus || card.Defense < 0 || card.Defense > LobbyUnit.MaxSupportedBonus ||
+                    card.Health < 0 || card.Health > LobbyUnit.MaxSupportedBonus ||
+                    card.AttackGrowth < 0 || card.DefenseGrowth < 0 || card.HealthGrowth < 0 || !CanRepresentStats(card) ||
                     card.Cell < -1 || card.Cell >= width * Height || card.Cell == entrance || card.Cell == exit)
                 {
                     return false;
@@ -354,9 +374,10 @@ internal sealed class LobbyDefenseBoard
         if (saved == null)
         {
             Save = new Progress { HasWaveProgress = true };
-            AddCard(0);
-            AddCard(1);
-            AddCard(2);
+            foreach (LobbyUnit starter in LobbyUnit.Starters)
+            {
+                AddCard(starter.CatalogIndex);
+            }
         }
         else
         {
@@ -367,6 +388,11 @@ internal sealed class LobbyDefenseBoard
                 {
                     // 이전 저장본의 남은 체력을 살리되 현재 카드의 최대 체력을 넘지 않게 한다.
                     card.RemainingHealth = Math.Min(card.RemainingHealth, card.TotalHealth);
+                    if (card.Unit.Role == Piece.Trap)
+                    {
+                        // 재충전 시간이 짧아진 새 데이터에서도 남은 시간은 현재 한 주기를 넘지 않는다.
+                        card.ReadyAt = (int)Math.Min(card.ReadyAt, (long)Seconds + GetRechargeSeconds(card));
+                    }
                     _lineup[card.Cell] = card;
                 }
             }
@@ -470,11 +496,12 @@ internal sealed class LobbyDefenseBoard
     /// <summary>골드가 충분하면 무작위 캐릭터 카드 한 장을 뽑아 인벤토리에 넣는다.</summary>
     internal LobbyCard Draw()
     {
-        if (Gold < DrawCost)
+        int cost = SpendingCosts.Current.CardDrawGold;
+        if (Gold < cost)
         {
             return null;
         }
-        Save.Gold -= DrawCost;
+        Save.Gold -= cost;
         return AddCard(_random.Next(0, LobbyUnit.Catalog.Count));
     }
 
@@ -539,6 +566,49 @@ internal sealed class LobbyDefenseBoard
         return true;
     }
 
+    /// <summary><paramref name="first"/>와 <paramref name="second"/> 두 장으로 합성할 수 없으면 그 사유를 반환한다.</summary>
+    internal string FusionRestriction(LobbyCard first, LobbyCard second)
+    {
+        if (first == null || second == null)
+        {
+            return "합성할 카드 두 장을 선택하세요.";
+        }
+        if (!Save.Cards.Contains(first) || !Save.Cards.Contains(second))
+        {
+            return "보유한 카드만 합성할 수 있습니다.";
+        }
+        if (first == second || first.Unit != second.Unit)
+        {
+            return "같은 종류의 서로 다른 두 장이 필요합니다.";
+        }
+        if (first.Cell >= 0 || second.Cell >= 0)
+        {
+            return "전장에서 회수한 뒤 합성할 수 있습니다.";
+        }
+        if (Gold < SpendingCosts.Current.CardFusionGold)
+        {
+            return "합성에 필요한 골드가 부족합니다.";
+        }
+        return null;
+    }
+
+    /// <summary><paramref name="first"/>와 <paramref name="second"/>를 소비해 새 카드 한 장을 지급하고 합성 골드를 차감한다.</summary>
+    internal LobbyCard TryFuse(LobbyCard first, LobbyCard second)
+    {
+        if (FusionRestriction(first, second) != null)
+        {
+            return null;
+        }
+        int selection = _random.Next(0, LobbyCard.FusionOutcomeCount);
+        LobbyCard result = LobbyCard.CreateFusionResult(first, second, selection);
+        Save.Cards.Remove(first);
+        Save.Cards.Remove(second);
+        Save.Cards.Add(result);
+        Save.Gold -= SpendingCosts.Current.CardFusionGold;
+        RosterVersion++;
+        return result;
+    }
+
     /// <summary><paramref name="card"/>의 <paramref name="stat"/>을 강화할 때 <paramref name="useGolden"/> 선택에 따른 일반·황금 비용을
     /// <paramref name="normalCost"/>·<paramref name="goldenCost"/>로 전달하고, 확정할 수 없으면 사유를 반환한다.</summary>
     internal string QuoteUpgrade(LobbyCard card, LobbyCard.Stat stat, bool useGolden, out int normalCost, out int goldenCost)
@@ -553,7 +623,7 @@ internal sealed class LobbyDefenseBoard
         {
             return "이 능력치의 강화 상한에 도달했습니다.";
         }
-        int cost = LobbyUnit.Growth.UpgradeCost;
+        int cost = SpendingCosts.Current.CardUpgradeSand;
         int normal = SandFor(card);
         normalCost = cost;
         if (normal >= cost)
@@ -613,9 +683,9 @@ internal sealed class LobbyDefenseBoard
         {
             Kind = kind,
             UnitKey = LobbyUnit.Catalog[kind].Key,
-            Attack = _random.Next(0, 11),
-            Defense = _random.Next(0, 11),
-            Health = _random.Next(0, 11)
+            Attack = _random.Next(0, LobbyUnit.DrawBonusMax + 1),
+            Defense = _random.Next(0, LobbyUnit.DrawBonusMax + 1),
+            Health = _random.Next(0, LobbyUnit.DrawBonusMax + 1)
         };
         Save.Cards.Add(card);
         RosterVersion++;
@@ -821,7 +891,7 @@ internal sealed class LobbyDefenseBoard
     {
         BattleDefenseSnapshot field = new BattleDefenseSnapshot
         {
-            Version = 1,
+            Version = BattleDefenseSnapshot.CurrentVersion,
             Width = Width,
             Height = Height,
             Entrance = Entrance,
@@ -845,6 +915,10 @@ internal sealed class LobbyDefenseBoard
                 RemainingHealth = card.RemainingHealth,
                 Range = card.Unit.AttackRange
             };
+            if (card.Unit.Role == Piece.Archer)
+            {
+                placed.AttackIntervalFrames = card.Unit.AttackIntervalSeconds * GameSpec.LogicFramesPerSecond;
+            }
             if (card.Unit.Role == Piece.Trap)
             {
                 placed.StunSeconds = GetStunSeconds(card);
@@ -891,7 +965,7 @@ internal sealed class LobbyDefenseBoard
         }
         foreach (LobbyCard card in Save.Cards)
         {
-            if (card.Cell >= 0 && card.Unit.Role == Piece.Archer)
+            if (card.Cell >= 0 && card.Unit.Role == Piece.Archer && Seconds % card.Unit.AttackIntervalSeconds == 0)
             {
                 Attack(card.Cell);
             }
@@ -963,7 +1037,7 @@ internal sealed class LobbyDefenseBoard
                 LobbyCard trap = _lineup[next];
                 // 기절 연장과 재충전 단축에는 그 장의 방어·체력 보너스와 강화 점수를 함께 쓴다.
                 monster.Stun = GetStunSeconds(trap);
-                trap.ReadyAt = Seconds + GetRechargeSeconds(trap);
+                trap.ReadyAt = (int)Math.Min(int.MaxValue, (long)Seconds + GetRechargeSeconds(trap));
                 if (Damage(monster, trap.TotalAttack))
                 {
                     i--;

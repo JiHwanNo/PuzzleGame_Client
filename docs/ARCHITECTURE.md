@@ -153,7 +153,7 @@
   Title/      - 타이틀 로직
   UI/         - UI 컴포넌트
 Resources/Prefab/ - Puzzle/, UI/, LobbyRoster/, Tool/ 등 프리팹
-04_Resources/ - Ingame/Block/ 퍼즐 조각, Images/ 보드·게이지·UI 이미지, LobbyUnitCatalog.json 카드 타입 목록
+04_Resources/ - Ingame/Block/ 퍼즐 조각, Images/ 보드·게이지·UI 이미지, LobbyUnitCatalog.xml 카드 정의, SpendingCosts.xml 소비 비용
 05_Table/     - Rule/, Stage/, Replay/
 ```
 

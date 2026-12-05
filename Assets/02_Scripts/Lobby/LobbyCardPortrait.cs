@@ -88,12 +88,12 @@ internal sealed class LobbyCardPortrait : MonoBehaviour
         RawImage icon = _sprite.gameObject.AddComponent<RawImage>();
         icon.raycastTarget = false;
         field.SetPortrait(icon, _unit);
-        if (_unit == LobbyUnit.Rabbit)
+        if (_unit.Visual == LobbyUnit.VisualStyle.RabbitAtlas)
         {
             _rabbit = icon;
             _idleRegion = icon.uvRect;
         }
-        else if (_unit == LobbyUnit.Trap)
+        else if (_unit.Visual == LobbyUnit.VisualStyle.TrapIcon)
         {
             _gem = icon;
             _gem.color = _gemShade;

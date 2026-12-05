@@ -117,6 +117,7 @@ namespace Puzzle.Core
     [Serializable]
     public sealed class BattleDefenseSnapshot
     {
+        public const int CurrentVersion = 2;
         public int Version;
         public int Width;
         public int Height;
@@ -136,15 +137,29 @@ namespace Puzzle.Core
             public int MaxHealth;
             public int RemainingHealth;
             public int Range;
+            /// <summary>원거리 카드의 사격 주기다. 사격하지 않는 카드는 0이다.</summary>
+            public int AttackIntervalFrames;
             public int StunSeconds;
             public int RechargeSeconds;
             public int RemainingRechargeSeconds;
         }
 
+        /// <summary><paramref name="card"/>의 사격 주기를 읽고 버전 1에만 당시 원거리 카드의 1초 주기를 복원한다.</summary>
+        internal int GetAttackIntervalFrames(PlacedCard card)
+        {
+            if (Version == 1)
+            {
+                // 버전 1의 사수는 사거리 2~3칸, 길막 유닛은 1칸, 트랩은 0칸으로 저장했다.
+                bool ranged = card.Range >= 2 && card.RechargeSeconds == 0;
+                return ranged ? GameSpec.LogicFramesPerSecond : 0;
+            }
+            return card.AttackIntervalFrames;
+        }
+
         /// <summary>기록 버전과 셀 범위, 카드 중복 및 능력치가 재생 가능한지 확인한다.</summary>
         public bool IsValid()
         {
-            if (Version != 1 || Width != 20 || Height != 10 || Entrance < 0 || Entrance >= Width * Height ||
+            if (Version < 1 || Version > CurrentVersion || Width != 20 || Height != 10 || Entrance < 0 || Entrance >= Width * Height ||
                 Exit < 0 || Exit >= Width * Height || Entrance == Exit || RouteLength < -1 ||
                 RouteLength == 0 || RouteLength >= Width * Height || Cards == null || Cards.Count > Width * Height - 2)
             {
@@ -158,6 +173,11 @@ namespace Puzzle.Core
                     card.RemainingHealth > card.MaxHealth || card.Attack < 0 || card.Defense < 0 || card.Range < 0 ||
                     card.StunSeconds < 0 || card.RechargeSeconds < 0 || card.RemainingRechargeSeconds < 0 ||
                     card.RemainingRechargeSeconds > card.RechargeSeconds)
+                {
+                    return false;
+                }
+                if (Version == CurrentVersion && (card.AttackIntervalFrames < 0 ||
+                    (card.AttackIntervalFrames > 0 && (card.Range == 0 || card.RechargeSeconds > 0))))
                 {
                     return false;
                 }

@@ -1,193 +1,346 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Xml;
+using System.Xml.Linq;
+using Puzzle.Core;
 using UnityEngine;
 
-/// <summary>로비 캐릭터의 역할과 프리팹을 연결하고 한 플레이 세션 동안 같은 캐릭터 정의를 공유한다.</summary>
+/// <summary>카드 ID로 조회하는 원본 능력치와 전투·표시 방식을 보관하고, 검증된 XML 목록을 한 세션에서 공유한다.</summary>
 internal sealed class LobbyUnit
 {
-    private const string CatalogAddress = "LobbyUnitCatalog";
+    internal const string CatalogAddress = "LobbyUnitCatalog";
+    // 현재 뽑기 범위는 XML에서 읽고, 과거에 지급한 점수는 이 저장 형식의 표현 범위 안에서 보존한다.
+    internal const int MaxSupportedBonus = 10000;
+    private const int MaxDurationSeconds = int.MaxValue / GameSpec.LogicFramesPerSecond;
+    private static CatalogData _current;
+
+    internal readonly string Key;
+    internal readonly int CatalogIndex;
     internal readonly string Name;
     internal readonly string NameTag;
+    internal readonly string DistanceTag;
     internal readonly LobbyDefenseBoard.Piece Role;
+    internal readonly VisualStyle Visual;
     internal readonly string PrefabPath;
     internal readonly int BaseAttack;
     internal readonly int BaseDefense;
     internal readonly int BaseHealth;
     internal readonly int AttackRange;
-    internal string Key
-    {
-        get
-        {
-            if (PrefabPath != null)
-            {
-                return PrefabPath;
-            }
-            return Role == LobbyDefenseBoard.Piece.Archer ? "Rabbit" : "Trap";
-        }
-    }
+    internal readonly int AttackIntervalSeconds;
+    internal readonly int StunSeconds;
+    internal readonly int RechargeSeconds;
+    internal readonly int BonusPointsPerSecond;
+    internal static bool IsLoaded => _current != null;
+    internal static IReadOnlyList<LobbyUnit> Catalog => _current.Units;
+    internal static IReadOnlyList<LobbyUnit> Starters => _current.Starters;
+    internal static LobbyUnit Ghost => _current.Ghost;
+    internal static GrowthRules Growth => _current.Growth;
+    internal static int DrawBonusMax => _current.DrawBonusMax;
+    internal static IReadOnlyList<GradeRule> Grades => _current.Grades;
 
-    internal static readonly LobbyUnit Rabbit = new LobbyUnit("토끼 사수", LobbyDefenseBoard.Piece.Archer, null,
-        baseAttack: 10, baseDefense: 5, baseHealth: 5, attackRange: 3);
-    internal static readonly LobbyUnit Turtle = new LobbyUnit("새싹거북", LobbyDefenseBoard.Piece.Wall, "Prefab/LobbyTurtle",
-        baseHealth: 36, attackRange: 1);
-    internal static readonly LobbyUnit Trap = new LobbyUnit("마비 트랩", LobbyDefenseBoard.Piece.Trap, null, baseHealth: 12);
-    private static readonly IReadOnlyList<LobbyUnit> _basicCatalog = Array.AsReadOnly(new LobbyUnit[] { Rabbit, Turtle, Trap });
+    /// <summary>카드에 지정한 이미지 시트 또는 파츠 프리팹의 표시 방식을 구분한다.</summary>
+    internal enum VisualStyle { RabbitAtlas, TrapIcon, TurtleRig, RosterRig }
 
-    internal static LobbyUnit Ghost { get; private set; }
-    internal static GrowthRules Growth { get; private set; } = new GrowthRules();
-    internal static IReadOnlyList<LobbyUnit> Catalog { get; private set; } = _basicCatalog;
-
-    /// <summary>등급 한 단계당 모래 지급량과 능력치별 추가 상한, 한 번 강화하는 비용을 정의한다.</summary>
-    [Serializable]
+    /// <summary>등급 한 단계당 분해 보상과 능력치별 강화 상한을 보관한다.</summary>
     internal sealed class GrowthRules
     {
-        public int SandPerGrade = 1;
-        public int UpgradeCost = 2;
-        public int CapPerGrade = 3;
-    }
+        public readonly int SandPerGrade;
+        public readonly int CapPerGrade;
 
-    /// <summary>JSON에 기록된 순서대로 신규 유닛 행을 읽는다.</summary>
-    [Serializable]
-    private sealed class CatalogFile
-    {
-        public UnitRow[] units = null;
-        public GrowthRules growth = null;
-    }
-
-    /// <summary>프리팹 파일 이름인 식별자와 화면 표시 이름, 전투 역할을 보관한다.</summary>
-    [Serializable]
-    private sealed class UnitRow
-    {
-        public string id = string.Empty;
-        public string name = string.Empty;
-        public string role = string.Empty;
-    }
-
-    /// <summary><paramref name="name"/>·<paramref name="role"/>·<paramref name="prefabPath"/>에 종류별 기본 능력치
-    /// <paramref name="baseAttack"/>·<paramref name="baseDefense"/>·<paramref name="baseHealth"/>와 칸 단위 <paramref name="attackRange"/>를 연결한다.</summary>
-    private LobbyUnit(string name, LobbyDefenseBoard.Piece role, string prefabPath,
-        int baseAttack = 0, int baseDefense = 0, int baseHealth = 0, int attackRange = 0)
-    {
-        Name = name;
-        NameTag = name.Replace(" ", string.Empty);
-        Role = role;
-        PrefabPath = prefabPath;
-        BaseAttack = baseAttack;
-        BaseDefense = baseDefense;
-        BaseHealth = baseHealth;
-        AttackRange = attackRange;
-    }
-
-    /// <summary>새 플레이를 시작할 때 데이터로 추가한 정의만 비우고 기본 세 유닛을 준비한다.</summary>
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetCatalog()
-    {
-        Catalog = _basicCatalog;
-        Growth = new GrowthRules();
-        Ghost = null;
-    }
-
-    /// <summary>처음 성공한 카탈로그를 씬 전환 뒤에도 공유하며, 읽기 실패 후에는 다음 로비 진입에서 다시 시도한다.</summary>
-    internal static bool InitializeCatalog()
-    {
-        if (Ghost != null)
+        /// <summary><paramref name="row"/>의 보상·상한이 <paramref name="gradeCount"/>단계까지 안전한 정수인지 확인한다.</summary>
+        internal GrowthRules(XElement row, int gradeCount)
         {
-            return true;
+            SandPerGrade = Number(row, "sandPerGrade", 1, int.MaxValue / gradeCount);
+            CapPerGrade = Number(row, "capPerGrade", 1, (int.MaxValue - MaxSupportedBonus - 1) / gradeCount);
         }
-        TextAsset asset = AssetManager.Instance.LoadAsset<TextAsset>(CatalogAddress);
-        if (asset == null)
+    }
+
+    /// <summary>한 별 등급을 시작하는 보너스 합, 등급 이름과 별 아이콘 정보를 보관한다.</summary>
+    internal sealed class GradeRule
+    {
+        public readonly int MinBonus;
+        public readonly string Name;
+        public readonly int Stars;
+        public readonly bool Gold;
+        private int _bandEnd;
+        private string _band;
+
+        /// <summary><paramref name="row"/>의 등급 시작점과 현재 카드 UI에 표시할 별을 읽는다.</summary>
+        internal GradeRule(XElement row)
         {
-            Debug.LogError($"[LobbyUnit] {CatalogAddress} 데이터를 불러올 수 없습니다.");
+            MinBonus = Number(row, "minBonus", 0, MaxSupportedBonus * 3);
+            Name = Text(row, "name");
+            Stars = Number(row, "stars", 1, 3);
+            if (!bool.TryParse(Text(row, "gold"), out Gold))
+            {
+                throw new FormatException("Grade의 gold는 true 또는 false여야 합니다.");
+            }
+        }
+
+        /// <summary><paramref name="end"/>를 포함하는 등급 범위를 카드 상세용 문구로 만든다.</summary>
+        internal void SetBand(int end)
+        {
+            _bandEnd = end;
+            _band = MinBonus == end ? $"{MinBonus}점" : $"{MinBonus}~{end}점";
+        }
+
+        /// <summary>보유 카드의 <paramref name="bonusTotal"/>이 현재 뽑기 상한을 넘으면 등급의 시작점만 표시한다.</summary>
+        internal string BandFor(int bonusTotal) => bonusTotal > _bandEnd ? $"{MinBonus}점 이상" : _band;
+    }
+
+    /// <summary>한 XML에 있는 전체 카드·시작 명단·등급을 검증한 뒤 ID와 과거 종류 번호의 색인을 함께 제공한다.</summary>
+    private sealed class CatalogData
+    {
+        public readonly Dictionary<string, LobbyUnit> ById = new Dictionary<string, LobbyUnit>(StringComparer.Ordinal);
+        public readonly Dictionary<int, LobbyUnit> ByLegacyKind = new Dictionary<int, LobbyUnit>();
+        public readonly IReadOnlyList<LobbyUnit> Units;
+        public readonly IReadOnlyList<LobbyUnit> Starters;
+        public readonly IReadOnlyList<GradeRule> Grades;
+        public readonly LobbyUnit Ghost;
+        public readonly GrowthRules Growth;
+        public readonly int DrawBonusMax;
+
+        /// <summary><paramref name="root"/>의 규칙과 카드를 임시 목록에 읽고 모든 참조가 유효한지 검사한다.</summary>
+        internal CatalogData(XElement root)
+        {
+            if (root.Name != "LobbyUnitCatalog")
+            {
+                throw new FormatException("최상위 요소는 LobbyUnitCatalog여야 합니다.");
+            }
+            DrawBonusMax = Number(Single(root, "Draw"), "maxBonus", 0, MaxSupportedBonus);
+            List<GradeRule> grades = new List<GradeRule>();
+            foreach (XElement row in Rows(root, "Grades", "Grade"))
+            {
+                GradeRule grade = new GradeRule(row);
+                bool firstGrade = grades.Count == 0;
+                if ((firstGrade && grade.MinBonus != 0) || (!firstGrade && grade.MinBonus <= grades[grades.Count - 1].MinBonus))
+                {
+                    throw new FormatException("등급은 보너스 0점부터 시작하고 시작 점수가 오름차순이어야 합니다.");
+                }
+                grades.Add(grade);
+            }
+            for (int i = 0; i < grades.Count; i++)
+            {
+                int end = Math.Max(DrawBonusMax * 3, grades[i].MinBonus);
+                if (i + 1 < grades.Count)
+                {
+                    end = grades[i + 1].MinBonus - 1;
+                }
+                grades[i].SetBand(end);
+            }
+            Grades = grades.AsReadOnly();
+            Growth = new GrowthRules(Single(root, "Growth"), grades.Count);
+
+            List<LobbyUnit> units = new List<LobbyUnit>();
+            int maxGrowth = Growth.CapPerGrade * grades.Count;
+            foreach (XElement row in Rows(root, "Cards", "Card"))
+            {
+                LobbyUnit unit = new LobbyUnit(row, units.Count, maxGrowth);
+                if (!ById.TryAdd(unit.Key, unit))
+                {
+                    throw new FormatException($"중복된 카드 ID '{unit.Key}'입니다.");
+                }
+                if (row.Attribute("legacyKind") != null)
+                {
+                    int legacyKind = Number(row, "legacyKind", 0, int.MaxValue);
+                    if (!ByLegacyKind.TryAdd(legacyKind, unit))
+                    {
+                        throw new FormatException($"중복된 과거 종류 번호 {legacyKind}입니다.");
+                    }
+                }
+                units.Add(unit);
+            }
+            Units = units.AsReadOnly();
+            Ghost = new LobbyUnit(Single(root, "Ghost"), -1, maxGrowth);
+            if (ById.ContainsKey(Ghost.Key))
+            {
+                throw new FormatException("유령과 보유 카드의 ID가 겹칩니다.");
+            }
+            List<LobbyUnit> starters = new List<LobbyUnit>();
+            foreach (XElement row in Rows(root, "Starters", "Card"))
+            {
+                string id = Text(row, "id");
+                if (!ById.TryGetValue(id, out LobbyUnit unit) || starters.Contains(unit))
+                {
+                    throw new FormatException($"시작 카드 '{id}'가 없거나 중복됐습니다.");
+                }
+                starters.Add(unit);
+            }
+            Starters = starters.AsReadOnly();
+        }
+    }
+
+    /// <summary><paramref name="row"/>의 영구 ID·표시·능력치를 <paramref name="index"/> 순서로 읽고 <paramref name="maxGrowth"/>를 더할 수 있는지 검사한다.</summary>
+    private LobbyUnit(XElement row, int index, int maxGrowth)
+    {
+        Key = Text(row, "id");
+        CatalogIndex = index;
+        Name = Text(row, "name");
+        NameTag = Name.Replace(" ", string.Empty);
+        if (row.Name == "Ghost")
+        {
+            PrefabPath = ReadPrefab(row);
+            Visual = VisualStyle.RosterRig;
+            return;
+        }
+        Role = ReadEnum<LobbyDefenseBoard.Piece>(row, "role");
+        if (Role == LobbyDefenseBoard.Piece.Empty)
+        {
+            throw new FormatException($"카드 '{Key}'의 role은 Archer, Wall 또는 Trap이어야 합니다.");
+        }
+        Visual = ReadEnum<VisualStyle>(row, "visual");
+        if (Visual == VisualStyle.RosterRig || Visual == VisualStyle.TurtleRig)
+        {
+            PrefabPath = ReadPrefab(row);
+        }
+        if (Role != LobbyDefenseBoard.Piece.Trap)
+        {
+            DistanceTag = Text(row, "distance");
+        }
+        int maxBase = int.MaxValue - MaxSupportedBonus - maxGrowth;
+        BaseAttack = Number(row, "attack", 0, maxBase);
+        BaseDefense = Number(row, "defense", 0, maxBase);
+        BaseHealth = Number(row, "health", 1, maxBase);
+        AttackRange = Number(row, "range", 0, LobbyDefenseBoard.Width + LobbyDefenseBoard.Height - 2);
+        AttackIntervalSeconds = Number(row, "attackIntervalSeconds", 0, MaxDurationSeconds);
+        if ((Role == LobbyDefenseBoard.Piece.Archer) != (AttackIntervalSeconds > 0) ||
+            Role == LobbyDefenseBoard.Piece.Archer && AttackRange == 0)
+        {
+            throw new FormatException($"카드 '{Key}'의 역할에 맞는 공격 간격과 사거리를 확인하세요.");
+        }
+        if (Role == LobbyDefenseBoard.Piece.Trap)
+        {
+            StunSeconds = Number(row, "stunSeconds", 1, MaxDurationSeconds);
+            RechargeSeconds = Number(row, "rechargeSeconds", 1, MaxDurationSeconds);
+            BonusPointsPerSecond = Number(row, "bonusPointsPerSecond", 1, int.MaxValue);
+            if (StunSeconds + ((long)MaxSupportedBonus + maxGrowth) / BonusPointsPerSecond > MaxDurationSeconds)
+            {
+                throw new FormatException($"트랩 '{Key}'의 강화 후 마비 시간이 프레임 범위를 넘습니다.");
+            }
+        }
+    }
+
+    /// <summary><paramref name="parent"/>에서 반드시 하나만 있어야 하는 <paramref name="name"/> 요소를 반환한다.</summary>
+    private static XElement Single(XElement parent, string name)
+    {
+        XElement element = parent.Element(name);
+        if (element == null || element.ElementsAfterSelf(name).Any())
+        {
+            throw new FormatException($"{name} 요소가 하나여야 합니다.");
+        }
+        return element;
+    }
+
+    /// <summary><paramref name="root"/> 아래 <paramref name="section"/>의 행이 모두 <paramref name="name"/>이고 한 개 이상인지 검사한다.</summary>
+    private static IEnumerable<XElement> Rows(XElement root, string section, string name)
+    {
+        XElement parent = Single(root, section);
+        if (!parent.HasElements)
+        {
+            throw new FormatException($"{section} 목록이 비었습니다.");
+        }
+        foreach (XElement row in parent.Elements())
+        {
+            if (row.Name != name)
+            {
+                throw new FormatException($"{section}의 행 이름은 {name}이어야 합니다.");
+            }
+            yield return row;
+        }
+    }
+
+    /// <summary><paramref name="row"/>의 필수 문자열 속성 <paramref name="name"/>을 읽는다.</summary>
+    private static string Text(XElement row, string name)
+    {
+        string value = (string)row.Attribute(name);
+        if (string.IsNullOrWhiteSpace(value) || value.Trim() != value)
+        {
+            throw new FormatException($"{row.Name}의 {name} 값이 비었거나 앞뒤에 공백이 있습니다.");
+        }
+        return value;
+    }
+
+    /// <summary><paramref name="row"/>의 <paramref name="name"/>을 <paramref name="min"/>~<paramref name="max"/> 범위의 정수로 읽는다.</summary>
+    private static int Number(XElement row, string name, int min, int max)
+    {
+        if (!int.TryParse((string)row.Attribute(name), NumberStyles.None, CultureInfo.InvariantCulture, out int value) ||
+            value < min || value > max)
+        {
+            throw new FormatException($"{row.Name}의 {name}가 {min}~{max} 범위의 정수여야 합니다.");
+        }
+        return value;
+    }
+
+    /// <summary><paramref name="row"/>의 <paramref name="name"/>을 등록된 열거형 이름으로 읽는다.</summary>
+    private static T ReadEnum<T>(XElement row, string name) where T : struct, Enum
+    {
+        string text = Text(row, name);
+        if (!Enum.TryParse(text, out T value) || !Enum.IsDefined(typeof(T), value) || value.ToString() != text)
+        {
+            throw new FormatException($"{row.Name}의 {name} 값 '{text}'를 인식할 수 없습니다.");
+        }
+        return value;
+    }
+
+    /// <summary><paramref name="row"/>의 프리팹 경로가 Resources의 Prefab 하위인지 확인한다.</summary>
+    private static string ReadPrefab(XElement row)
+    {
+        string path = Text(row, "prefab");
+        if (!path.StartsWith("Prefab/", StringComparison.Ordinal) || path.EndsWith("/", StringComparison.Ordinal) ||
+            path.Contains("..") || path.Contains("//") || path.Contains("\\"))
+        {
+            throw new FormatException($"올바르지 않은 프리팹 경로 '{path}'입니다.");
+        }
+        return path;
+    }
+
+    /// <summary>새 플레이 세션에서 이전 세션의 테이블을 비운다.</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetCatalog() => _current = null;
+
+    /// <summary>로컬 또는 서버에서 받은 <paramref name="xml"/>을 한 세션에 한 번 등록하고 실패 이유를 <paramref name="error"/>로 반환한다.</summary>
+    internal static bool TryInitialize(string xml, out string error)
+    {
+        if (IsLoaded || string.IsNullOrWhiteSpace(xml))
+        {
+            error = IsLoaded ? "이번 세션에 이미 카드 목록을 적용했습니다." : "카드 목록이 비어 있습니다.";
             return false;
         }
         try
         {
-            CatalogFile data = JsonUtility.FromJson<CatalogFile>(asset.text);
-            string error = RegisterCatalog(data);
-            if (error == null)
+            using (StringReader source = new StringReader(xml))
+            using (XmlReader reader = XmlReader.Create(source))
             {
-                return true;
+                _current = new CatalogData(XElement.Load(reader));
             }
-            Debug.LogError($"[LobbyUnit] {CatalogAddress} 데이터 오류: {error}");
+            error = null;
+            return true;
         }
-        catch (ArgumentException exception)
+        catch (Exception exception) when (exception is FormatException || exception is XmlException)
         {
-            Debug.LogError($"[LobbyUnit] {CatalogAddress} JSON을 읽을 수 없습니다. {exception.Message}");
+            error = exception.Message;
+            return false;
         }
-        return false;
     }
 
-    /// <summary><paramref name="data"/>의 모든 행이 유효하면 목록과 유령을 함께 등록하고, 실패하면 그 이유를 반환한다.</summary>
-    private static string RegisterCatalog(CatalogFile data)
+    /// <summary>영구 식별자 <paramref name="id"/>의 보유 카드 정의를 <paramref name="unit"/>에 반환한다.</summary>
+    internal static bool TryGetById(string id, out LobbyUnit unit)
     {
-        if (data == null || data.units == null || data.units.Length == 0)
-        {
-            return "units 목록이 비어 있습니다.";
-        }
-        GrowthRules growth = data.growth;
-        if (growth == null)
-        {
-            growth = new GrowthRules();
-        }
-        if (growth.SandPerGrade <= 0 || growth.SandPerGrade > int.MaxValue / 4 ||
-            growth.UpgradeCost <= 0 || growth.CapPerGrade <= 0 || growth.CapPerGrade > (int.MaxValue - 100) / 4)
-        {
-            return "카드 성장 수치를 확인하세요.";
-        }
-        List<LobbyUnit> units = new List<LobbyUnit>(_basicCatalog);
-        HashSet<string> ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        LobbyUnit ghost = null;
-        bool hasArcher = false;
-        bool hasWall = false;
-        for (int i = 0; i < data.units.Length; i++)
-        {
-            UnitRow row = data.units[i];
-            if (row == null || string.IsNullOrWhiteSpace(row.id) || string.IsNullOrWhiteSpace(row.name))
-            {
-                return $"{i + 1}번째 유닛에 id 또는 name이 없습니다.";
-            }
-            if (row.id != row.id.Trim() || row.id.Contains("/") || row.id.Contains("\\") || row.id == "." || row.id == "..")
-            {
-                return $"{i + 1}번째 id '{row.id}'는 프리팹 파일 이름이어야 합니다.";
-            }
-            if (!ids.Add(row.id))
-            {
-                return $"id '{row.id}'가 중복됐습니다.";
-            }
-            string path = "Prefab/LobbyRoster/" + row.id;
-            switch (row.role)
-            {
-                case "Archer":
-                    units.Add(new LobbyUnit(row.name, LobbyDefenseBoard.Piece.Archer, path,
-                        baseAttack: 4, baseHealth: 12, attackRange: LobbyDefenseBoard.Range));
-                    hasArcher = true;
-                    break;
-                case "Wall":
-                    units.Add(new LobbyUnit(row.name, LobbyDefenseBoard.Piece.Wall, path, baseHealth: 36, attackRange: 1));
-                    hasWall = true;
-                    break;
-                case "Ghost":
-                    if (ghost != null)
-                    {
-                        return "Ghost 역할은 한 종만 등록할 수 있습니다.";
-                    }
-                    ghost = new LobbyUnit(row.name, LobbyDefenseBoard.Piece.Empty, path);
-                    break;
-                default:
-                    return $"'{row.id}'의 role '{row.role}'을 인식할 수 없습니다.";
-            }
-        }
-        if (!hasArcher || !hasWall || ghost == null)
-        {
-            return "Archer, Wall, Ghost 역할이 모두 필요합니다.";
-        }
-        Catalog = units.AsReadOnly();
-        Growth = growth;
-        Ghost = ghost;
-        return null;
+        unit = null;
+        return IsLoaded && id != null && _current.ById.TryGetValue(id, out unit);
     }
 
+    /// <summary>이전 저장본의 종류 번호 <paramref name="kind"/>에 해당하는 정의를 <paramref name="unit"/>에 반환한다.</summary>
+    internal static bool TryGetByLegacyKind(int kind, out LobbyUnit unit)
+    {
+        unit = null;
+        return IsLoaded && _current.ByLegacyKind.TryGetValue(kind, out unit);
+    }
 }
+
 
 /// <summary>인벤토리의 카드 한 장에 뽑기 결과와 전장 배치 상태를 보관한다.</summary>
 [Serializable]
@@ -210,41 +363,126 @@ internal sealed class LobbyCard
     /// <summary>저장된 식별자로 카탈로그 번호를 복원하고 예전 번호형 저장본에 식별자를 채운다.</summary>
     internal bool ResolveUnit()
     {
-        if (string.IsNullOrEmpty(UnitKey))
+        if (TryFindUnit(out LobbyUnit unit))
         {
-            if (Kind < 0 || Kind >= LobbyUnit.Catalog.Count)
-            {
-                return false;
-            }
-            UnitKey = Unit.Key;
+            Kind = unit.CatalogIndex;
+            UnitKey = unit.Key;
             return true;
-        }
-        for (int index = 0; index < LobbyUnit.Catalog.Count; index++)
-        {
-            if (LobbyUnit.Catalog[index].Key == UnitKey)
-            {
-                Kind = index;
-                return true;
-            }
         }
         return false;
     }
 
-    internal LobbyUnit Unit => LobbyUnit.Catalog[Kind];
+    /// <summary>이 장의 영구 ID 또는 과거 저장 번호로 찾은 카드 원본을 <paramref name="unit"/>에 반환한다.</summary>
+    private bool TryFindUnit(out LobbyUnit unit)
+    {
+        if (string.IsNullOrEmpty(UnitKey))
+        {
+            return LobbyUnit.TryGetByLegacyKind(Kind, out unit);
+        }
+        return LobbyUnit.TryGetById(UnitKey, out unit);
+    }
+
+    internal LobbyUnit Unit
+    {
+        get
+        {
+            if (TryFindUnit(out LobbyUnit unit))
+            {
+                return unit;
+            }
+            throw new InvalidOperationException($"카드 ID '{UnitKey}', 과거 번호 {Kind}에 해당하는 정의가 없습니다.");
+        }
+    }
     internal int TotalAttack => Unit.BaseAttack + Attack + AttackGrowth;
     internal int TotalDefense => Unit.BaseDefense + Defense + DefenseGrowth;
     internal int TotalHealth => Unit.BaseHealth + Health + HealthGrowth;
     internal int BonusTotal => Attack + Defense + Health;
     internal string Stats => $"공 {TotalAttack} · 방 {TotalDefense} · 체 {TotalHealth}";
-    private static readonly string[] GradeNames = { "1성", "2성", "3성", "금별 3성" };
-    private static readonly string[] GradeBands = { "0~9점", "10~19점", "20~29점", "30점" };
-    private int GradeIndex => Math.Max(0, Math.Min(3, BonusTotal / 10));
-    internal int StarCount => Math.Min(3, GradeIndex + 1);
-    internal bool HasGoldStars => GradeIndex == 3;
-    internal string Grade => GradeNames[GradeIndex];
-    internal string GradeBand => GradeBands[GradeIndex];
+    private int GradeIndex
+    {
+        get
+        {
+            int total = BonusTotal;
+            for (int index = LobbyUnit.Grades.Count - 1; index > 0; index--)
+            {
+                if (total >= LobbyUnit.Grades[index].MinBonus)
+                {
+                    return index;
+                }
+            }
+            return 0;
+        }
+    }
+    internal int StarCount => LobbyUnit.Grades[GradeIndex].Stars;
+    internal bool HasGoldStars => LobbyUnit.Grades[GradeIndex].Gold;
+    internal string Grade => LobbyUnit.Grades[GradeIndex].Name;
+    internal string GradeBand => LobbyUnit.Grades[GradeIndex].BandFor(BonusTotal);
     internal int GrowthLimit => (GradeIndex + 1) * LobbyUnit.Growth.CapPerGrade;
     internal int SalvageSand => (GradeIndex + 1) * LobbyUnit.Growth.SandPerGrade;
+
+    internal const int FusionOutcomeCount = 8;
+
+    /// <summary>합성 결과에서 가능한 별 등급과 새 상한 때문에 사라지는 능력치별 최대 강화 점수를 보관한다.</summary>
+    internal struct FusionPreview
+    {
+        public string LowestGrade;
+        public string HighestGrade;
+        public int MaxAttackLoss;
+        public int MaxDefenseLoss;
+        public int MaxHealthLoss;
+    }
+
+    /// <summary><paramref name="first"/>와 <paramref name="second"/>에서 가능한 여덟 조합의 등급과 강화 손실을 계산한다.</summary>
+    internal static FusionPreview PreviewFusion(LobbyCard first, LobbyCard second)
+    {
+        FusionPreview preview = default;
+        LobbyCard result = new LobbyCard();
+        int lowestGrade = LobbyUnit.Grades.Count - 1;
+        int highestGrade = 0;
+        for (int selection = 0; selection < FusionOutcomeCount; selection++)
+        {
+            result.InheritStats(first, second, selection, out int attackLoss, out int defenseLoss, out int healthLoss);
+            int grade = result.GradeIndex;
+            lowestGrade = Math.Min(lowestGrade, grade);
+            highestGrade = Math.Max(highestGrade, grade);
+            preview.MaxAttackLoss = Math.Max(preview.MaxAttackLoss, attackLoss);
+            preview.MaxDefenseLoss = Math.Max(preview.MaxDefenseLoss, defenseLoss);
+            preview.MaxHealthLoss = Math.Max(preview.MaxHealthLoss, healthLoss);
+        }
+        preview.LowestGrade = LobbyUnit.Grades[lowestGrade].Name;
+        preview.HighestGrade = LobbyUnit.Grades[highestGrade].Name;
+        return preview;
+    }
+
+    /// <summary><paramref name="first"/>와 <paramref name="second"/>의 능력치를 <paramref name="selection"/> 조합대로 물려받은 미배치 카드를 만든다.</summary>
+    internal static LobbyCard CreateFusionResult(LobbyCard first, LobbyCard second, int selection)
+    {
+        LobbyCard result = new LobbyCard();
+        result.InheritStats(first, second, selection, out _, out _, out _);
+        return result;
+    }
+
+    /// <summary><paramref name="selection"/>의 세 비트로 <paramref name="first"/>·<paramref name="second"/>에서 공격·방어·체력의 출처를 고르고,
+    /// 새 등급의 상한을 넘어 깎인 강화량을 <paramref name="attackLoss"/>·<paramref name="defenseLoss"/>·<paramref name="healthLoss"/>에 담는다.</summary>
+    private void InheritStats(LobbyCard first, LobbyCard second, int selection, out int attackLoss, out int defenseLoss, out int healthLoss)
+    {
+        LobbyCard attackSource = (selection & 1) == 0 ? first : second;
+        LobbyCard defenseSource = (selection & 2) == 0 ? first : second;
+        LobbyCard healthSource = (selection & 4) == 0 ? first : second;
+        Kind = first.Kind;
+        UnitKey = first.Unit.Key;
+        Attack = attackSource.Attack;
+        Defense = defenseSource.Defense;
+        Health = healthSource.Health;
+
+        int limit = GrowthLimit;
+        AttackGrowth = Math.Min(attackSource.AttackGrowth, limit);
+        DefenseGrowth = Math.Min(defenseSource.DefenseGrowth, limit);
+        HealthGrowth = Math.Min(healthSource.HealthGrowth, limit);
+        attackLoss = attackSource.AttackGrowth - AttackGrowth;
+        defenseLoss = defenseSource.DefenseGrowth - DefenseGrowth;
+        healthLoss = healthSource.HealthGrowth - HealthGrowth;
+    }
 
     /// <summary>한 번에 강화할 수 있는 카드 능력치를 구분한다.</summary>
     internal enum Stat { Attack, Defense, Health }
@@ -285,16 +523,9 @@ internal sealed class LobbyCard
         else
         {
             tags.Add("유닛");
-            if (Unit.Role == LobbyDefenseBoard.Piece.Wall)
-            {
-                tags.Add("근접");
-            }
-            else
-            {
-                tags.Add(Unit.AttackRange >= LobbyUnit.Rabbit.AttackRange ? "장거리" : "원거리");
-            }
+            tags.Add(Unit.DistanceTag);
         }
-        tags.Add(HasGoldStars ? "금별3성" : Grade);
+        tags.Add(Grade.Replace(" ", string.Empty));
         tags.Add(Cell < 0 ? "미배치" : "배치중");
     }
 }

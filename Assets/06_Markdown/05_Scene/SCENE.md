@@ -8,10 +8,10 @@
 
 | 찾는 콘텐츠 | 담당 C# 파일 | 주요 메서드·타입·멤버 |
 |---|---|---|
-| SharedScene 로드·빌드 환경 확인·씬 전환·플레이어 종료 정리 | [Main.cs](../../02_Scripts/Manager/Main.cs) | `SceneEnum`, `AutoCreate`, `ReadBuildEnvironment`, `MoveScene`, `CoMoveScene`, `IsMovingScene`, `OnApplicationQuit` |
+| SharedScene 로드·빌드 환경 확인·씬 전환·플레이어 종료 정리 | [Main.cs](../../02_Scripts/Manager/Main.cs) | `SceneEnum`, `AutoCreate`, `ReadBuildEnvironment`, `MoveScene`, `CoMoveScene`, `EnsureLobbyData`, `IsMovingScene`, `OnApplicationQuit` |
 | 타이틀 첫 화면·텍스트 로고 연출·로딩 진입 | [TitleMain.cs](../../02_Scripts/Title/TitleMain.cs) | `OnEnable`, `SetOpeningCameraColor`, `Start`, `OnDisable` |
 | 로비 튜토리얼·대전 진입 | [LobbyMain.cs](../../02_Scripts/Lobby/LobbyMain.cs) | `OnClickPlay`, `PrepareBattle` |
-| 에셋 로딩 요청 공유·캐시·해제 | [AssetManager.cs](../../02_Scripts/Manager/AssetManager.cs) | `AssetArguments`, `LoadAsset`, `LoadAssetAsync`, `MarkPersistent`, `ReleaseAll` |
+| 에셋 로딩 요청 공유·캐시·해제 | [AssetManager.cs](../../02_Scripts/Manager/AssetManager.cs) | `RefreshCatalogs`, `ReadStartupText`, `LoadAsset`, `LoadAssetAsync`, `MarkPersistent`, `ReleaseAll` |
 | 오브젝트 풀 대여·반환·씬 전환 시 정리 | [PoolManager.cs](../../02_Scripts/Manager/PoolManager.cs) | `Get`, `Release`, `ClearIfCreated`, `Clear` |
 | 메인 카메라 접근·중복 처리 | [CameraController.cs](../../02_Scripts/CameraController.cs) | `MainCamera` |
 | 사운드 매니저 틀 (스텁) | [SoundManager.cs](../../02_Scripts/Manager/SoundManager.cs) | `Awake` |
@@ -152,7 +152,7 @@ Main.MoveScene(preScene, nextScene)
 
 ### TitleScene
 
-`Main.Awake()`가 로컬 빌드 환경을 설정한다. 타이틀 카메라와 공용 카메라의 첫 배경은 검정이다. 에디터에서는 첫 그리기 전에 배경·글꼴 셰이더를 준비한다. `TitleMain.Start()`가 1초 동안 배경과 로고를 밝힌 뒤 1초 유지한다. 공용 매니저가 준비되면 로비로 이동하며 타이틀이 닫힐 때 공용 카메라의 배경색을 복원한다.
+`Main.Awake()`가 로컬 빌드 환경을 설정한다. 타이틀 카메라와 공용 카메라의 첫 배경은 검정이다. 에디터에서는 첫 그리기 전에 배경·글꼴 셰이더를 준비한다. `TitleMain.Start()`가 1초 동안 배경과 로고를 밝힌 뒤 1초 유지한다. 공용 매니저가 준비되면 로딩 화면에서 카드·비용 XML을 확인한 뒤 로비로 이동하며 타이틀이 닫힐 때 공용 카메라의 배경색을 복원한다.
 
 ### LobbyScene
 

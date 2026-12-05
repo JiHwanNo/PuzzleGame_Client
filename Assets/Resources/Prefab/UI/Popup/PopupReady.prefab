@@ -321,7 +321,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "링크 · 3매치 · 탭 매치\n시작 시 라이프 1개 사용"
+  m_text: "링크 · 3매치 · 탭 매치"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 05947997c1511744d878cc7977116a3e, type: 2}
   m_sharedMaterial: {fileID: 5488988152928790656, guid: 05947997c1511744d878cc7977116a3e, type: 2}

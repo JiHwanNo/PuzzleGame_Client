@@ -60,12 +60,19 @@ public class PopupReady : PopupHandler
     {
         _lastSecond = now;
         int lives = PlayerLives.GetRemaining(now, out int seconds);
-        _lifeText.text = $"라이프  {lives} / {PlayerLives.Capacity}";
+        SpendingCosts costs = SpendingCosts.Current;
+        if (costs == null)
+        {
+            _lifeText.text = "입장 비용을 불러오지 못했습니다.";
+            _startButton.interactable = false;
+            return;
+        }
+        _lifeText.text = $"라이프 {lives}/{PlayerLives.Capacity} · 입장 {costs.PuzzleEntryLives}개";
         if (seconds > 0)
         {
             _lifeText.text += $"     +1까지  {seconds / 60:00}:{seconds % 60:00}";
         }
-        _startButton.interactable = !_spinning && lives > 0;
+        _startButton.interactable = !_spinning && lives >= costs.PuzzleEntryLives;
     }
 
     /// <summary>중복 클릭을 막고 미리 선택된 모드의 슬롯 연출을 시작합니다.</summary>
@@ -142,7 +149,7 @@ public class PopupReady : PopupHandler
         _statusText.rectTransform.sizeDelta = new Vector2(600f, 180f);
     }
 
-    /// <summary>준비된 판에 대해 라이프 한 개를 차감하고 게임 씬으로 이동한다.</summary>
+    /// <summary>준비된 판의 입장 라이프를 차감하고 게임 씬으로 이동한다.</summary>
     private void StartPreparedGame()
     {
         if (Main.Instance == null || Main.Instance.IsMovingScene)

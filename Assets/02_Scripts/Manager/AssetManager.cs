@@ -1,7 +1,9 @@
 ﻿using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
+using UnityEngine.AddressableAssets.ResourceLocators;
 using UnityEngine.ResourceManagement.AsyncOperations;
 
 /// <summary> 주소별 로딩 요청과 완료 에셋을 공유하고 핸들의 소유권을 관리합니다. </summary>
@@ -45,6 +47,60 @@ public class AssetManager
     private readonly Dictionary<string, LoadRequest> _requests = new Dictionary<string, LoadRequest>();
     private readonly Dictionary<string, UnityEngine.Object> _resourcePacket = new Dictionary<string, UnityEngine.Object>();
     private readonly HashSet<string> _persistentAddresses = new HashSet<string>();
+
+    /// <summary>설치된 카탈로그의 변경을 확인하고 새 목록까지 적용한 결과를 <paramref name="completed"/>에 전달한다.</summary>
+    internal IEnumerator RefreshCatalogs(Action<bool> completed)
+    {
+        AsyncOperationHandle<List<string>> check = Addressables.CheckForCatalogUpdates(false);
+        yield return check;
+        bool checkedCatalogs = check.Status == AsyncOperationStatus.Succeeded;
+        List<string> changed = check.Result;
+        Addressables.Release(check);
+        if (!checkedCatalogs || changed == null)
+        {
+            completed(false);
+            yield break;
+        }
+        if (changed.Count == 0)
+        {
+            completed(true);
+            yield break;
+        }
+
+        AsyncOperationHandle<List<IResourceLocator>> update = Addressables.UpdateCatalogs(changed, false);
+        yield return update;
+        bool updated = update.Status == AsyncOperationStatus.Succeeded;
+        Addressables.Release(update);
+        completed(updated);
+    }
+
+    /// <summary>시작 데이터 <paramref name="address"/>의 원문을 <paramref name="completed"/>에 전달하고 다음 시도가 새 카탈로그를 읽도록 핸들을 해제한다.</summary>
+    internal IEnumerator ReadStartupText(string address, Action<string> completed)
+    {
+        LoadRequest request = GetOrStartRequest<TextAsset>(address);
+        if (request == null)
+        {
+            completed(null);
+            yield break;
+        }
+        if (!request.Completed)
+        {
+            yield return request.Handle;
+            CompleteRequest(request);
+        }
+        string text = null;
+        if (!request.Released)
+        {
+            TextAsset asset = (TextAsset)request.Result;
+            if (asset != null)
+            {
+                text = asset.text;
+            }
+            _requests.Remove(address);
+            ReleaseHandle(request);
+        }
+        completed(text);
+    }
 
     /// <summary> 진행 중인 로딩 또는 완료 에셋을 공유하여 비동기 요청합니다. </summary>
     /// <typeparam name="T">에셋 타입</typeparam>

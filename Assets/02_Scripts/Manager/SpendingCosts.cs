@@ -1,0 +1,87 @@
+﻿using System;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Xml;
+using System.Xml.Linq;
+using UnityEngine;
+
+/// <summary>한 세션의 소비 비용을 XML에서 함께 검증해 구매·성장·퍼즐 진입에 제공한다.</summary>
+internal sealed class SpendingCosts
+{
+    internal const string Address = "SpendingCosts";
+
+    internal static SpendingCosts Current { get; private set; }
+    internal int CardDrawGold { get; }
+    internal int CardFusionGold { get; }
+    internal int CardUpgradeSand { get; }
+    internal int PuzzleEntryLives { get; }
+
+    /// <summary><paramref name="root"/>의 구매·합성·강화·입장 항목에서 차감할 수량을 읽는다.</summary>
+    private SpendingCosts(XElement root)
+    {
+        if (root.Name != "SpendingCosts")
+        {
+            throw new FormatException("최상위 요소는 SpendingCosts여야 합니다.");
+        }
+        CardDrawGold = ReadCost(root, "CardDraw", "gold");
+        CardFusionGold = ReadCost(root, "CardFusion", "gold");
+        CardUpgradeSand = ReadCost(root, "CardUpgrade", "sand");
+        PuzzleEntryLives = ReadCost(root, "PuzzleEntry", "lives");
+        if (PuzzleEntryLives > PlayerLives.Capacity)
+        {
+            throw new FormatException("PuzzleEntry의 lives가 최대 라이프를 초과합니다.");
+        }
+    }
+
+    /// <summary><paramref name="root"/>에서 한 번만 나타나는 <paramref name="action"/>의 <paramref name="currency"/> 비용을 읽는다.</summary>
+    private static int ReadCost(XElement root, string action, string currency)
+    {
+        XElement element = root.Element(action);
+        if (element == null || element.ElementsAfterSelf(action).Any())
+        {
+            throw new FormatException($"{action} 항목은 하나여야 합니다.");
+        }
+        string value = (string)element.Attribute(currency);
+        if (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int cost) || cost <= 0)
+        {
+            throw new FormatException($"{action}의 {currency} 비용은 양의 정수여야 합니다.");
+        }
+        return cost;
+    }
+
+    /// <summary>플레이 세션을 시작할 때 이전 비용표를 비운다.</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void Reset() => Current = null;
+
+    /// <summary><paramref name="xml"/> 전체를 검증해 아직 세션에 적용하지 않은 <paramref name="costs"/> 또는 실패 사유 <paramref name="error"/>를 반환한다.</summary>
+    internal static bool TryParse(string xml, out SpendingCosts costs, out string error)
+    {
+        costs = null;
+        if (string.IsNullOrWhiteSpace(xml))
+        {
+            error = "비용표가 비어 있습니다.";
+            return false;
+        }
+        try
+        {
+            using (StringReader source = new StringReader(xml))
+            using (XmlReader reader = XmlReader.Create(source))
+            {
+                XDocument document = XDocument.Load(reader);
+                costs = new SpendingCosts(document.Root);
+            }
+            error = null;
+            return true;
+        }
+        catch (Exception exception) when (exception is XmlException || exception is FormatException)
+        {
+            error = exception.Message;
+            return false;
+        }
+    }
+
+    /// <summary>검증을 마친 비용표를 현재 세션에 적용한다.</summary>
+    internal void Apply() => Current = this;
+
+}

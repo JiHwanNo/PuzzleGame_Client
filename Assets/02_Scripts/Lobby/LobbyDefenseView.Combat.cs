@@ -171,7 +171,7 @@ internal sealed partial class LobbyDefenseView
             Shot shot = _shots[_shotCount++];
             shot.From = card.Cell;
             shot.Target = hit.Target;
-            shot.Arrow = card.Unit == LobbyUnit.Rabbit;
+            shot.Arrow = card.Unit.Visual == LobbyUnit.VisualStyle.RabbitAtlas;
         }
         for (int i = _shotCount; i < _shots.Count; i++)
         {

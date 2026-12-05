@@ -9,35 +9,44 @@ public class LobbyMain : MonoBehaviour
 {
     [SerializeField] private TMP_Text _statusText;
     [SerializeField] private LobbyDefenseBoard.StagePlan[] _defenseStages = LobbyDefenseBoard.DefaultStages();
+    private bool _ready;
 
     /// <summary>로비 탭이 열리면 방치형 전장을 표시하고 방어전을 시작하거나 이어간다.</summary>
     private System.Collections.IEnumerator Start()
     {
         // 로비를 직접 실행하면 공유 씬이 임시 카메라를 교체한 뒤 전장을 연결한다.
-        while (CameraController.MainCamera == null)
+        Transform playButton = _statusText.transform.parent.Find("PlayButton");
+        playButton.gameObject.SetActive(false);
+        while (Main.Instance == null || CameraController.MainCamera == null)
         {
             yield return null;
         }
-        if (!LobbyUnit.InitializeCatalog() && LobbyDefenseView.HasSavedProgress)
+        Vector2 lobbyPosition = _statusText.rectTransform.anchoredPosition;
+        _statusText.rectTransform.anchoredPosition = Vector2.zero;
+        yield return Main.Instance.EnsureLobbyData(_statusText);
+        _statusText.rectTransform.anchoredPosition = lobbyPosition;
+        LobbyDefenseView field = LobbyDefenseView.Create(_statusText, CameraController.MainCamera, _defenseStages);
+        if (field == null)
         {
-            _statusText.text = "방어 유닛 정보를 불러오지 못했습니다. 로비에 다시 들어와 주세요.";
+            _statusText.rectTransform.anchoredPosition = Vector2.zero;
             yield break;
         }
-        LobbyDefenseView field = LobbyDefenseView.Create(_statusText, CameraController.MainCamera, _defenseStages);
         LobbyNavigation.Create(_statusText, field);
+        _ready = true;
     }
 
     /// <summary>호환 기록을 찾아 튜토리얼 또는 상대 대전을 준비하고 게임 씬으로 이동한다.</summary>
     public void OnClickPlay()
     {
-        if (Main.Instance == null || Main.Instance.IsMovingScene)
+        if (!_ready || Main.Instance == null || Main.Instance.IsMovingScene)
         {
             return;
         }
         long now = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        if (PlayerLives.GetRemaining(now, out int seconds) == 0)
+        int entryLives = SpendingCosts.Current.PuzzleEntryLives;
+        if (PlayerLives.GetRemaining(now, out int seconds) < entryLives)
         {
-            _statusText.text = $"라이프 충전까지 {seconds / 60:00}:{seconds % 60:00}";
+            _statusText.text = $"입장 라이프 {entryLives}개 필요 · 다음 충전 {seconds / 60:00}:{seconds % 60:00}";
             return;
         }
         if (!PrepareBattle(null))

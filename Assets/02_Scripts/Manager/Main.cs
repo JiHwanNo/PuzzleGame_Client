@@ -1,8 +1,10 @@
 using System.Collections;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 /// <summary>
 /// 게임의 전체적인 흐름과 씬 전환을 관리하는 메인 시스템 클래스입니다.
@@ -24,6 +26,7 @@ public class Main : MonoBehaviour
 
     /// <summary> 씬 전환 중 여부 </summary>
     private bool _isMovingScene;
+    private bool _lobbyDataReady;
 
     /// <summary> 현재 씬 전환이 완료되기를 기다리는 중인지 반환합니다. </summary>
     internal bool IsMovingScene => _isMovingScene;
@@ -343,6 +346,12 @@ public class Main : MonoBehaviour
         PoolManager.ClearIfCreated();
         AssetManager.Instance.ReleaseAll();
 
+        if (next == SceneEnum.LobbyScene && !_lobbyDataReady)
+        {
+            TMP_Text caption = GameObject.Find("LoadingCanvas/LoadingCaption").GetComponent<TMP_Text>();
+            yield return EnsureLobbyData(caption);
+        }
+
         // 3. 다음 씬 비동기 로드 (활성화 대기)
         AsyncOperation nextOp = SceneManager.LoadSceneAsync(next.ToString(), LoadSceneMode.Additive);
         nextOp.allowSceneActivation = false;
@@ -362,6 +371,83 @@ public class Main : MonoBehaviour
 
         _curScene = next;
         _isMovingScene = false;
+    }
+
+    /// <summary>첫 로비가 열리기 전에 카탈로그와 두 XML을 확인하고 실패 단계와 재시도를 <paramref name="status"/>에 표시한다.</summary>
+    internal IEnumerator EnsureLobbyData(TMP_Text status)
+    {
+        while (!_lobbyDataReady)
+        {
+            status.text = "게임 데이터 업데이트 확인 중…";
+            AssetManager assets = AssetManager.Instance;
+            bool catalogReady = false;
+            yield return assets.RefreshCatalogs(success => catalogReady = success);
+            if (!catalogReady)
+            {
+                yield return WaitForLobbyRetry(status, "업데이트를 확인하지 못했습니다.");
+                continue;
+            }
+            status.text = "카드와 소비 비용을 불러오는 중…";
+            string costXml = null;
+            yield return assets.ReadStartupText(SpendingCosts.Address, text => costXml = text);
+            if (!SpendingCosts.TryParse(costXml, out SpendingCosts costs, out string costError))
+            {
+                Debug.LogError($"[시작 데이터] {SpendingCosts.Address}: {costError}");
+                yield return WaitForLobbyRetry(status, "소비 비용표를 읽을 수 없습니다.");
+                continue;
+            }
+            string cardXml = null;
+            yield return assets.ReadStartupText(LobbyUnit.CatalogAddress, text => cardXml = text);
+            if (!LobbyUnit.TryInitialize(cardXml, out string cardError))
+            {
+                Debug.LogError($"[시작 데이터] {LobbyUnit.CatalogAddress}: {cardError}");
+                yield return WaitForLobbyRetry(status, "카드 정보를 읽을 수 없습니다.");
+                continue;
+            }
+
+            // 두 표가 모두 유효해진 같은 프레임에만 세션을 연다.
+            costs.Apply();
+            _lobbyDataReady = true;
+            status.text = "불러오는 중…";
+        }
+    }
+
+    /// <summary><paramref name="status"/>에 <paramref name="message"/>를 표시하고 같은 화면의 다시 시도 버튼 입력을 기다린다.</summary>
+    private IEnumerator WaitForLobbyRetry(TMP_Text status, string message)
+    {
+        status.text = message;
+        Canvas canvas = status.canvas;
+        if (canvas.GetComponent<GraphicRaycaster>() == null)
+        {
+            canvas.gameObject.AddComponent<GraphicRaycaster>();
+        }
+        GameObject control = new GameObject("StartupRetry", typeof(RectTransform), typeof(Image), typeof(Button));
+        control.layer = status.gameObject.layer;
+        RectTransform rect = (RectTransform)control.transform;
+        rect.SetParent(status.transform.parent, false);
+        rect.anchorMin = status.rectTransform.anchorMin;
+        rect.anchorMax = status.rectTransform.anchorMax;
+        rect.anchoredPosition = status.rectTransform.anchoredPosition + new Vector2(0f, -84f);
+        rect.sizeDelta = new Vector2(280f, 76f);
+        Image surface = control.GetComponent<Image>();
+        LagoonUI.Surface(surface, new Color32(22, 126, 133, 255));
+
+        TMP_Text label = Instantiate(status, rect, false);
+        label.name = "Label";
+        label.text = "다시 시도";
+        label.alignment = TextAlignmentOptions.Center;
+        label.rectTransform.anchorMin = Vector2.zero;
+        label.rectTransform.anchorMax = Vector2.one;
+        label.rectTransform.offsetMin = Vector2.zero;
+        label.rectTransform.offsetMax = Vector2.zero;
+        label.raycastTarget = false;
+        Button retry = control.GetComponent<Button>();
+        retry.targetGraphic = surface;
+        bool requested = false;
+        retry.onClick.AddListener(() => requested = true);
+        yield return new WaitUntil(() => requested);
+        control.SetActive(false);
+        Destroy(control);
     }
 
 }
