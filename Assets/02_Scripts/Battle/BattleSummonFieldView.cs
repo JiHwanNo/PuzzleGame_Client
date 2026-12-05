@@ -112,14 +112,6 @@ internal sealed class BattleSummonFieldView
         ground.texture = AssetManager.Instance.LoadAsset<Texture2D>("LobbyBattleMeadow");
         ground.raycastTarget = false;
         _root.gameObject.AddComponent<RectMask2D>();
-        if (isPlayer)
-        {
-            // 상대 퍼즐은 잔디 위에 놓되 길과 캐릭터에 가려질 수 있는 깊이에 둔다.
-            PreviewHost = Rect("상대 퍼즐 영역", _root, Vector2.zero, Vector2.zero);
-            PreviewHost.anchorMin = Vector2.zero;
-            PreviewHost.anchorMax = Vector2.one;
-            PreviewHost.offsetMin = PreviewHost.offsetMax = Vector2.zero;
-        }
         Image shade = Rect("전장 이름 배경", _root, new Vector2(12f, -12f), new Vector2(187f, HeaderHeight)).gameObject.AddComponent<Image>();
         LagoonUI.Surface(shade, new Color32(23, 78, 67, 230));
         shade.raycastTarget = false;
@@ -129,7 +121,6 @@ internal sealed class BattleSummonFieldView
 
         BattleDefenseSnapshot defense = field.Defense;
         _map = Rect("배치", _root, Vector2.zero, new Vector2(defense.Width, defense.Height) * CellSize);
-        _map.anchorMin = _map.anchorMax = new Vector2(0.5f, 0.5f);
         // 원점은 왼쪽 위이고 모든 자식은 같은 배율로 그려져 화면 비율이 변해도 셀은 정사각형이다.
         int cellCount = defense.Width * defense.Height;
         _displayedPerCell = new int[cellCount];
@@ -153,6 +144,12 @@ internal sealed class BattleSummonFieldView
             }
         }
         _combatLayer = Rect("전투 효과", _map, Vector2.zero, _map.rect.size);
+        if (isPlayer)
+        {
+            // 캐릭터와 투사체는 배치의 자식이므로 마지막 형제인 상대 보드가 항상 그 앞에 그려진다.
+            PreviewHost = Rect("상대 퍼즐 영역", _root, Vector2.zero, Vector2.zero);
+            PreviewHost.anchorMin = PreviewHost.anchorMax = PreviewHost.pivot = Vector2.one;
+        }
         Refresh();
     }
 
@@ -251,15 +248,7 @@ internal sealed class BattleSummonFieldView
         if (size != _lastSize && size.x > 0f && size.y > 0f)
         {
             _lastSize = size;
-            float scale = Mathf.Max(0.01f, Mathf.Min((size.x - 28f) / _map.rect.width, (size.y - HeaderHeight - 12f) / _map.rect.height));
-            _map.localScale = Vector3.one * scale;
-            _map.anchoredPosition = new Vector2(-_map.rect.width * scale * 0.5f, (_map.rect.height * scale - HeaderHeight) * 0.5f);
-            RawImage terrain = _root.GetComponent<RawImage>();
-            if (terrain.texture != null)
-            {
-                float sampleHeight = Mathf.Clamp01(size.y / size.x * terrain.texture.width / terrain.texture.height);
-                terrain.uvRect = new Rect(0f, 1f - sampleHeight, 1f, sampleHeight);
-            }
+            FitField(size);
         }
         if (_lastSpawned != _field.TotalSpawned)
         {
@@ -295,6 +284,41 @@ internal sealed class BattleSummonFieldView
             {
                 gem.color = _field.IsTrapReady(cell) ? Color.white : new Color32(152, 136, 165, 215);
             }
+        }
+    }
+
+    /// <summary><paramref name="size"/>의 상단 HUD 아래에 배우의 머리·발과 공격 동작까지 들어가는 정사각 격자를 놓는다.</summary>
+    private void FitField(Vector2 size)
+    {
+        float header = Mathf.Min(HeaderHeight + 18f, size.y * 0.25f);
+        if (PreviewHost != null)
+        {
+            // 낮은 화면에서는 상대 점수가 읽히는 크기를 우선하고 전장과 겹치는 부분은 HUD가 앞에 그려진다.
+            float previewScale = Mathf.Clamp(size.y * 0.25f / BattleReplayPreview.MaxHeight, 0.78f, 1f);
+            previewScale = Mathf.Min(previewScale, size.y / BattleReplayPreview.MaxHeight);
+            PreviewHost.localScale = Vector3.one * previewScale;
+            header = Mathf.Max(header, Mathf.Min(BattleReplayPreview.MaxHeight * previewScale, size.y / 3f));
+        }
+
+        // 첫 행은 위로 올린 몸통과 공격 자세, 양쪽 끝은 반동, 마지막 행은 체력 바와 무리 표시까지 포함한다.
+        const float headroom = 1.35f * CellSize;
+        const float footroom = 0.65f * CellSize;
+        float scale = Mathf.Min(size.x / (_map.rect.width + 2f * CellSize),
+            (size.y - header) / (_map.rect.height + headroom + footroom));
+        float actorsHeight = (_map.rect.height + headroom + footroom) * scale;
+        float actorsTop = header + (size.y - header - actorsHeight) * 0.5f;
+        _map.localScale = Vector3.one * scale;
+        _map.anchoredPosition = new Vector2((size.x - _map.rect.width * scale) * 0.5f, -actorsTop - headroom * scale);
+
+        RawImage meadow = _root.GetComponent<RawImage>();
+        if (meadow.texture != null)
+        {
+            // 초지 원화의 위 20%는 숲과 성, 아래 16%는 수풀이다. 배우가 서는 구간을 그 사이의 잔디와 맞춘다.
+            float fullWidthHeight = size.y / size.x * meadow.texture.width / meadow.texture.height;
+            float sampleHeight = Mathf.Min(fullWidthHeight, Mathf.Min(0.8f, 0.64f * size.y / actorsHeight));
+            float sampleWidth = sampleHeight / fullWidthHeight;
+            float top = Mathf.Min(1f, 0.8f + sampleHeight * actorsTop / size.y);
+            meadow.uvRect = new Rect((1f - sampleWidth) * 0.5f, Mathf.Max(0f, top - sampleHeight), sampleWidth, sampleHeight);
         }
     }
 

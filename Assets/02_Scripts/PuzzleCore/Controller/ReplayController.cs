@@ -476,7 +476,7 @@ public class ReplayController : MonoBehaviour
         }
     }
 
-    /// <summary>대전 상대의 검정 미리보기를 캐릭터 아래의 <paramref name="host"/>에 연결한다.</summary>
+    /// <summary>대전 상대의 검정 미리보기를 전장 최상단의 <paramref name="host"/>에 연결한다.</summary>
     internal void AttachBattlePreview(RectTransform host)
     {
         if (_battlePreview != null && host != null)

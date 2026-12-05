@@ -78,7 +78,7 @@
 | 블럭 애니메이션 | [PuzzleBlockView.cs](../Assets/02_Scripts/PuzzleCore/View/PuzzleBlockView.cs) | [INGAME.md](INGAME.md#콘텐츠와-c-매핑) |
 | 보드 좌표·링크 선·배치 | [PuzzleBoardView.cs](../Assets/02_Scripts/PuzzleCore/View/PuzzleBoardView.cs) | [INGAME.md](INGAME.md#콘텐츠와-c-매핑) |
 | 리플레이 기록·저장 | [ReplayStorage.cs](../Assets/02_Scripts/PuzzleCore/Module/ReplayStorage.cs) | [DATA.md](DATA.md#콘텐츠와-c-매핑) |
-| 리플레이 재생·전장 뒤의 상대 퍼즐 미리보기 | [ReplayController.cs](../Assets/02_Scripts/PuzzleCore/Controller/ReplayController.cs) · [BattleReplayPreview.cs](../Assets/02_Scripts/Battle/BattleReplayPreview.cs) | [인게임 코드 매핑](INGAME.md#콘텐츠와-c-매핑) |
+| 리플레이 재생·전장 우측 최상단의 상대 퍼즐 미리보기 | [ReplayController.cs](../Assets/02_Scripts/PuzzleCore/Controller/ReplayController.cs) · [BattleReplayPreview.cs](../Assets/02_Scripts/Battle/BattleReplayPreview.cs) | [인게임 코드 매핑](INGAME.md#콘텐츠와-c-매핑) |
 | 스테이지 맵 편집·테스트 플레이 | [StageMapToolController.cs](../Assets/02_Scripts/StageMapTool/Runtime/StageMapToolController.cs) | [맵 툴 가이드](../Assets/06_Markdown/03_Data/STAGE_MAP_TOOL.md) |
 | 새 스테이지·Rule JSON 로드 | [StageInjection.cs](../Assets/02_Scripts/StageMapTool/StageInjection.cs) | [DATA.md](DATA.md#콘텐츠와-c-매핑) |
 | JSON 필드·enum·입력 타입 추가 | [PuzzleDefine.cs](../Assets/02_Scripts/PuzzleCore/Module/PuzzleDefine.cs) | [DATA.md](DATA.md#콘텐츠와-c-매핑) |

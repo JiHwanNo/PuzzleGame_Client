@@ -2,13 +2,14 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>대전 상대의 실제 퍼즐과 연출을 작은 흑연색 UI에 그려 방어 전장 뒤에 배치한다.</summary>
+/// <summary>대전 상대의 실제 퍼즐과 점수를 전장 우측 최상단의 흑백 UI에 그린다.</summary>
 internal sealed class BattleReplayPreview
 {
     private const float Side = 128f;
     private const float Border = 3f;
     private const float Footer = 22f;
     private const float Inset = 8f;
+    internal const float MaxHeight = Inset + Side + Border + Footer;
     private const int Resolution = 256;
     private readonly RectTransform _panel;
     private readonly Canvas _canvas;
@@ -30,7 +31,7 @@ internal sealed class BattleReplayPreview
         _panel.anchorMin = _panel.anchorMax = _panel.pivot = Vector2.one;
         _panel.sizeDelta = new Vector2(Side + 2f * Border, Side + Border + Footer);
         Image background = panel.GetComponent<Image>();
-        background.color = new Color32(18, 20, 23, 244);
+        background.color = new Color32(18, 20, 23, 255);
         background.raycastTarget = false;
 
         GameObject screen = new GameObject("재생 화면", typeof(RectTransform), typeof(RawImage));
@@ -66,7 +67,7 @@ internal sealed class BattleReplayPreview
         UpdateSafeArea();
     }
 
-    /// <summary>미리보기를 전장 배경과 캐릭터 사이의 <paramref name="host"/> 우측 상단에 고정한다.</summary>
+    /// <summary>미리보기를 캐릭터와 전투 효과 위의 <paramref name="host"/> 우측 상단에 고정한다.</summary>
     internal void Attach(RectTransform host)
     {
         _panel.SetParent(host, false);
