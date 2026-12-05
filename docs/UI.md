@@ -18,9 +18,9 @@
 | 탭 생명주기·애니메이션 확장 | [TabBase.cs](../Assets/02_Scripts/Manager/TabBase.cs) | `Activate`, `Deactivate`, `ActivateAnimation`, `DeactivateAnimation` |
 | 공용 버튼 입력·젤리 패널·상태 배지 | [UIButton.cs](../Assets/02_Scripts/UI/UIButton.cs) | `UIButton.OnClickEvent`, `LagoonUI.Surface`, `LagoonUI.Backplate` |
 | 로비 하단 탭·페이지 배색·공통 상단 자산 바 | [LobbyNavigation.cs](../Assets/02_Scripts/Lobby/LobbyNavigation.cs) | `BuildPage`, `ShowSelectedTab`, `UpdateMotionIndicator`, `BuildResourceBar`, `LayoutResourceBar`, `RefreshResources` |
-| 대전 안내·타이머·점수·결과 카드와 두 축소 전장의 셀별 마릿수 | [PuzzleGameController.cs](../Assets/02_Scripts/PuzzleCore/Controller/PuzzleGameController.cs) · [BattleSummonFieldView.cs](../Assets/02_Scripts/Battle/BattleSummonFieldView.cs) | `BuildHudSurfaces`, `ShowRoundResult`, `RefreshCell` |
+| 배틀 시간 게이지·작은 점수·보드 위 피벗, 최상단 내 전장·로비 상대 전장 | [BattleHudLayout.cs](../Assets/02_Scripts/Battle/BattleHudLayout.cs) · [PuzzleGameController.cs](../Assets/02_Scripts/PuzzleCore/Controller/PuzzleGameController.cs) · [BattleSummonFieldView.cs](../Assets/02_Scripts/Battle/BattleSummonFieldView.cs) | `RefreshLayout`, `SetTime`, `BuildHudSurfaces`, `CreateDefender`, `RefreshCombat`, `ShowRoundResult` |
 | 스테이지·90초 대전 준비·슬롯 연출·게임 진입 | [PopupReady.cs](../Assets/02_Scripts/UI/Popup/PopupReady.cs) | `ConfigureBattle`, `OnClickStart`, `SpinAndStart`, `ShowBlockade`, `OnClickClose` |
-| 로비 튜토리얼·대전 진입 | [LobbyMain.cs](../Assets/02_Scripts/Lobby/LobbyMain.cs) | `OnClickPlay`, `PrepareBattle`, `GetBlockadeWarning` |
+| 로비 튜토리얼·대전 진입과 지난 경기의 상대 방어 전장 관람 | [LobbyMain.cs](../Assets/02_Scripts/Lobby/LobbyMain.cs) · [LobbyNavigation.Replays.cs](../Assets/02_Scripts/Lobby/LobbyNavigation.Replays.cs) | `OnClickPlay`, `PrepareBattle`, `OpenBattleHistory`, `PlayHistoryRow`, `CloseBattleHistory` |
 | 20×10 전장 가로 스크롤·왼쪽 3열 스폰 구역·첫 사수 사거리 안내·전투 중 봉쇄 확인·셀 배치·저장 이전·스테이지 방어 | [LobbyDefenseBoard.cs](../Assets/02_Scripts/Lobby/LobbyDefenseBoard.cs) · [LobbyDefenseView.cs](../Assets/02_Scripts/Lobby/LobbyDefenseView.cs) · [전장 캐릭터 연출](../Assets/02_Scripts/Lobby/LobbyDefenseView.Combat.cs) | `FitBattlefield`, `PointerCell`, `IsSpawnCell`, `GetSpawnCell`, `GetSpawnCoverage`, `DrawSpawnCells`, `PreviewCutsRoute`, `PreviewCard`, `GetPlacementHint`, `AnimateCombat`, `TryRestoreLayout`, `BeginPlacement`, `PlaceCard`, `MoveUnit`, `StartNextAttempt`, `ShowGhosts`, `CaptureDefense`, `CaptureBattleDefense` |
 | 복귀 골드 정산과 상단 내역 | [LobbyDefenseBoard.cs](../Assets/02_Scripts/Lobby/LobbyDefenseBoard.cs) · [LobbyDefenseView.cs](../Assets/02_Scripts/Lobby/LobbyDefenseView.cs) · [LobbyNavigation.cs](../Assets/02_Scripts/Lobby/LobbyNavigation.cs) | `RecordPuzzleRound`, `SettleReturnGold`, `ShowReturnReward` |
 | 스테이지 웨이브·제한 시간·돌파 실패·최초 보상과 재도전 표시 | [LobbyDefenseBoard.cs](../Assets/02_Scripts/Lobby/LobbyDefenseBoard.cs) · [LobbyDefenseView.cs](../Assets/02_Scripts/Lobby/LobbyDefenseView.cs) | `StagePlan`, `StageResult`, `ResolveWave`, `FinishAttempt`, `RestoreLegacyAttempt`, `RefreshStageControls` |
@@ -31,11 +31,11 @@
 | 로비 탭 컴포넌트 (TabBase 상속) | [LobbyTabController.cs](../Assets/02_Scripts/Lobby/LobbyTabController.cs) | `LobbyTabController` |
 | 대전 전용 피벗 게이지·발동 알림 | [PivotGaugeView.cs](../Assets/02_Scripts/Battle/Pivot/PivotGaugeView.cs) | `PivotGaugeView`, `Refresh`, `PlayActivationLabel`, `Dispose` |
 
-대전 타이머 아래에 피벗 충전율과 발동 중 잔량을 0~100%로 표시한다. 피벗이 활성인 동안 보드 바깥의 금빛 테두리(링크는 엇갈린 육각 셀의 외곽선)가 은은하게 맥동하며, 종료하면 꺼진다. 조작 안내와 목표는 화면 왼쪽 위에 배치해 플레이 보드와 상대 보드의 자리를 비운다.
+내 퍼즐 보드 바로 위에 피벗 충전율과 발동 중 잔량을 0~100%로 표시한다. 피벗이 활성인 동안 보드 바깥의 금빛 테두리(링크는 엇갈린 육각 셀의 외곽선)가 은은하게 맥동하며, 종료하면 꺼진다. 배틀에서는 최상단 전장 아래에 시간 게이지와 작은 점수를 두고, 첫 기록에서만 첫 매칭 전까지 보드 위에 조작법을 표시한다.
 
 상대 기록의 선택·호환 조건과 재생 실패 시 판정은 [인게임 사양서](INGAME-BATTLE.md#현재-승패와-기록)를 따른다.
 
-상대 탐색에서 규칙을 주소별로 재사용하고 선택한 기록의 맵과 시드를 양쪽에 적용한다. 어느 쪽이든 봉쇄되면 준비 팝업에서 시작하거나 라이프를 유지하고 닫을 수 있다. 상대 상태 UI는 표시할 상태·남은 초·점수·피벗 수치가 바뀔 때만 문자열을 생성한다.
+상대 탐색에서 규칙을 주소별로 재사용하고 선택한 기록의 맵과 시드를 양쪽에 적용한다. 어느 쪽이든 봉쇄되면 준비 팝업에서 시작하거나 라이프를 유지하고 닫을 수 있다. 배틀에서는 작은 상대 퍼즐 바로 아래에 점수 또는 재생 오류만 한 줄로 표시한다.
 
 ## 도메인 시스템 개요
 

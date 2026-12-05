@@ -42,12 +42,14 @@ public class PuzzleGameController : MonoBehaviour
     /// <summary>첫 대전 기록을 만들 때 적용할 정찰병의 한 칸 이동 간격입니다.</summary>
     [Header("배틀 방어선"), SerializeField, Min(1), Tooltip("정찰병이 한 칸 이동하는 논리 틱 수입니다. 50틱은 1초입니다.")]
     private int _scoutStepFrames = GameSpec.LogicFramesPerSecond;
+    [SerializeField, Min(1), Tooltip("양쪽 전장에 소환되는 정찰병의 시작 체력입니다.")]
+    private int _scoutHealth = GameSpec.DefaultScoutHealth;
     /// <summary>이번 경기 양쪽 전장 및 완주 기록에 적용할 이동 간격입니다.</summary>
     private int _roundScoutStepFrames;
+    private int _roundScoutHealth;
     private string _playHint;
     private List<ObjectiveData> _objectives;
     private int _lastDestroyed = -1;
-    private int _lastSummonCountdown = -1;
 
     /// <summary> 퍼즐 보드의 핵심 로직을 처리하는 모델 인터페이스 </summary>
     private IPuzzleBoard _board;
@@ -61,7 +63,7 @@ public class PuzzleGameController : MonoBehaviour
     private BattleSummonField _playerField;
     private BattleSummonField _opponentField;
     private BattleSummonFieldView _playerFieldView;
-    private BattleSummonFieldView _opponentFieldView;
+    private BattleHudLayout _battleHud;
 
     /// <summary> 현재 드래그 중 마지막으로 머문 좌표 (되돌리기 등 경로 재진입 허용을 위해) </summary>
     private GridPos? _lastHoveredPos = null;
@@ -130,6 +132,12 @@ public class PuzzleGameController : MonoBehaviour
         if (_mode == GameMode.Battle)
         {
             _roundScoutStepFrames = _opponent == null ? _scoutStepFrames : _opponent.EffectiveScoutStepFrames;
+            _roundScoutHealth = _opponent == null ? _scoutHealth : _opponent.EffectiveScoutHealth;
+            if (_roundScoutHealth < 1)
+            {
+                ShowStartError("정찰병의 시작 체력은 1 이상이어야 합니다.");
+                return;
+            }
             if (_roundScoutStepFrames < 1)
             {
                 ShowStartError("정찰병의 이동 간격은 1틱 이상이어야 합니다.");
@@ -150,10 +158,6 @@ public class PuzzleGameController : MonoBehaviour
                 return;
             }
             _pivotSession = new BattlePivotSession(_board, _mode, _pivotSettings);
-            if (_timerText != null)
-            {
-                _pivotGaugeView = new PivotGaugeView(_timerText, _pivotSession.Mode);
-            }
         }
 
         if (boardView != null)
@@ -171,32 +175,39 @@ public class PuzzleGameController : MonoBehaviour
             PuzzleType.TapMatch => "같은 색 블록이 2개 이상\n붙은 곳을 누르세요",
             _ => "이웃한 블록을 바꿔\n같은 색 3개를 한 줄로 맞추세요"
         };
-        UpdatePlayHint();
-        UpdateTimerUI();
-        UpdateScoreUI();
-        BuildHudSurfaces();
         if (_opponent != null && replayController != null)
         {
             GameSpec prepared = gameSpec.PlayerDefense != null ? gameSpec : null;
-            replayController.Initialize(_opponent, prepared);
+            replayController.Initialize(_opponent, prepared, _mode == GameMode.Battle);
             if (_mode == GameMode.Battle && replayController.IsInitialized &&
                 gameSpec.PlayerDefense != null && gameSpec.OpponentDefense != null)
             {
-                _playerField = new BattleSummonField(gameSpec.PlayerDefense, replayController.Objective, _roundScoutStepFrames);
-                _opponentField = new BattleSummonField(gameSpec.OpponentDefense, _board.Objective, _roundScoutStepFrames);
-                if (_timerText != null)
-                {
-                    _playerFieldView = new BattleSummonFieldView(_timerText, _playerField, true);
-                    _opponentFieldView = new BattleSummonFieldView(_timerText, _opponentField, false);
-                }
+                _playerField = new BattleSummonField(gameSpec.PlayerDefense, replayController.Objective, _roundScoutStepFrames, _roundScoutHealth);
+                _opponentField = new BattleSummonField(gameSpec.OpponentDefense, _board.Objective, _roundScoutStepFrames, _roundScoutHealth);
             }
             StageInjection.Instance.SetReplayData(null); // 사용 후 초기화
         }
+        BuildHudSurfaces();
+        UpdatePlayHint();
+        UpdateTimerUI();
+        UpdateScoreUI();
     }
 
-    /// <summary>보드가 준비되면 안내·시간·점수 뒤에 젤리 배지를 놓습니다.</summary>
+    /// <summary>배틀에는 시간 게이지·중앙 전장·보드 위 피벗을 배치하고 개별 스테이지에는 목표 배지를 표시한다.</summary>
     private void BuildHudSurfaces()
     {
+        if (_mode == GameMode.Battle && boardView != null && _mainCamera != null &&
+            _timerText != null && _scoreText != null && _resultText != null)
+        {
+            _battleHud = new BattleHudLayout(_timerText, _scoreText, _resultText, boardView, _mainCamera, _opponent != null, _playerField != null);
+            _pivotGaugeView = new PivotGaugeView(_battleHud.PivotHost, _timerText, _pivotSession.Mode);
+            if (_playerField != null)
+            {
+                _playerFieldView = new BattleSummonFieldView(_battleHud.FieldHost, _timerText, _playerField, true);
+                replayController.AttachBattlePreview(_playerFieldView.PreviewHost);
+            }
+            return;
+        }
         if (_resultText != null)
         {
             LagoonUI.Backplate(_resultText.rectTransform, "HintPlate", new Color32(12, 94, 108, 255), Vector2.zero);
@@ -221,6 +232,10 @@ public class PuzzleGameController : MonoBehaviour
             return;
         }
 
+        if (_battleHud != null)
+        {
+            _battleHud.RefreshLayout();
+        }
         // 1. 마우스/터치를 누르고 있는 중인가?
         if (_board.State != BoardState.Finish && IsPointerHeld())
         {
@@ -282,7 +297,6 @@ public class PuzzleGameController : MonoBehaviour
         if (_playerFieldView != null)
         {
             _playerFieldView.Refresh();
-            _opponentFieldView.Refresh();
         }
 
         if (_board.State == BoardState.Finish)
@@ -404,41 +418,25 @@ public class PuzzleGameController : MonoBehaviour
         {
             return;
         }
-        if (_playerField != null && _elapsedFrames >= BattleSummonField.StopFrame)
+        if (_mode == GameMode.Battle)
         {
-            int seconds = objective.RemainingSeconds;
-            if (seconds != _lastSummonCountdown)
+            bool showTutorial = _opponent == null && objective.TotalPlayerMatches == 0;
+            if (_resultText.gameObject.activeSelf != showTutorial)
             {
-                _lastSummonCountdown = seconds;
-                _resultText.text = $"<b>소환 종료</b>\n<size=160%>{seconds}</size>";
+                _resultText.gameObject.SetActive(showTutorial);
+            }
+            if (showTutorial && _lastDestroyed < 0)
+            {
+                _resultText.text = _playHint.Replace('\n', ' ');
+                _lastDestroyed = 0;
             }
             return;
         }
-        if (_lastDestroyed == objective.TotalDestroyedBlocks || (_mode == GameMode.Battle && _lastDestroyed >= 0))
+        if (_lastDestroyed == objective.TotalDestroyedBlocks)
         {
             return;
         }
         _lastDestroyed = objective.TotalDestroyedBlocks;
-        if (_mode == GameMode.Battle)
-        {
-            string title = _opponent == null ? "<b>튜토리얼 · 90초</b>" : "<b>90초 대전</b>";
-            string detail = _opponent == null ? "첫 대전 기록을 남겨 보세요" : "상대 점수에 도전하세요";
-            GameSpec spec = StageInjection.Instance.GetGameSpec();
-            if (spec.PlayerDefense != null)
-            {
-                detail = $"내 방어선 {spec.PlayerDefense.Cards.Count}장";
-                if (spec.OpponentDefense != null)
-                {
-                    detail += $" · 상대 {spec.OpponentDefense.Cards.Count}장";
-                }
-                else if (_opponent != null)
-                {
-                    detail += " · 상대 배치 미기록";
-                }
-            }
-            _resultText.text = title + "\n" + detail + "\n" + _playHint;
-            return;
-        }
         StringBuilder hint = new StringBuilder(_playHint);
         if (_objectives != null)
         {
@@ -458,9 +456,7 @@ public class PuzzleGameController : MonoBehaviour
         _resultText.text = hint.ToString();
     }
 
-    /// <summary>
-    /// 남은 시간을 UI 텍스트에 반영합니다. 초 단위가 변경될 때만 갱신하여 불필요한 문자열 할당을 방지합니다.
-    /// </summary>
+    /// <summary>배틀 시간 게이지에는 남은 틱 비율을 적용하고 숫자는 표시할 초가 바뀔 때 갱신한다.</summary>
     private void UpdateTimerUI()
     {
         if (_timerText == null || _board.Objective == null)
@@ -474,12 +470,28 @@ public class PuzzleGameController : MonoBehaviour
             seconds = 0;
         }
 
+        bool ending = _playerField != null && _elapsedFrames >= BattleSummonField.StopFrame;
+        if (_battleHud != null)
+        {
+            _battleHud.SetTime(_board.Objective.RemainingTime / _board.Objective.TotalLimitTime, ending);
+        }
         if (seconds != _lastDisplayedSeconds)
         {
             _lastDisplayedSeconds = seconds;
             int min = seconds / 60;
             int sec = seconds % 60;
-            _timerText.SetText("<size=17>남은 시간</size>\n{0}:{1:00}", min, sec);
+            if (_battleHud == null)
+            {
+                _timerText.SetText("<size=17>남은 시간</size>\n{0}:{1:00}", min, sec);
+            }
+            else if (ending)
+            {
+                _timerText.SetText("<color=#FFDB85>소환 종료   {0}초</color>", seconds);
+            }
+            else
+            {
+                _timerText.SetText("<size=19>남은 시간</size>   {0}:{1:00}", min, sec);
+            }
         }
     }
 
@@ -497,7 +509,8 @@ public class PuzzleGameController : MonoBehaviour
         if (score != _lastDisplayedScore)
         {
             _lastDisplayedScore = score;
-            _scoreText.SetText("<size=17>점수</size>\n{0}", score);
+            string format = _battleHud == null ? "<size=17>점수</size>\n{0}" : "<size=16>점수</size>  {0}";
+            _scoreText.SetText(format, score);
         }
     }
 
@@ -579,6 +592,7 @@ public class PuzzleGameController : MonoBehaviour
             playerDefense = spec.PlayerDefense,
             opponentDefense = spec.OpponentDefense,
             ScoutStepFrames = _roundScoutStepFrames,
+            ScoutHealth = _roundScoutHealth,
             randomSeed = spec.randomSeed,
             inputs = _board.GetRecordedInputs(),
             inputEnds = _board.GetRecordedInputEnds(),
@@ -606,7 +620,6 @@ public class PuzzleGameController : MonoBehaviour
         if (_playerFieldView != null)
         {
             _playerFieldView.Dispose();
-            _opponentFieldView.Dispose();
         }
     }
 

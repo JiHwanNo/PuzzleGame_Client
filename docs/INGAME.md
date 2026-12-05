@@ -30,16 +30,17 @@
 | 사각·육각 보드 타일과 셀 상태 표시 | [PuzzleCellView.cs](../Assets/02_Scripts/PuzzleCore/View/PuzzleCellView.cs) | `Initialize`, `UpdateVisual` |
 | 입력 충돌체와 블럭 뷰 연결 | [PuzzleBlockCollider.cs](../Assets/02_Scripts/PuzzleCore/PuzzleBlockCollider.cs) | `PuzzleBlockCollider` |
 | 입력 충돌체와 셀 뷰 연결 | [PuzzleCellCollider.cs](../Assets/02_Scripts/PuzzleCore/PuzzleCellCollider.cs) | `PuzzleCellCollider` |
-| 리플레이 보드 생성·프레임 입력 재생·축소 배치 | [ReplayController.cs](../Assets/02_Scripts/PuzzleCore/Controller/ReplayController.cs) | `Initialize`, `AdvanceFrame`, `HasValidResult`, `HasCompatibleBattleRules`, `UpdateStatusPosition`, `AlignToTopRight` |
+| 리플레이 입력 재생과 최상단 전장 뒤의 검은 상대 퍼즐 | [ReplayController.cs](../Assets/02_Scripts/PuzzleCore/Controller/ReplayController.cs) · [BattleReplayPreview.cs](../Assets/02_Scripts/Battle/BattleReplayPreview.cs) | `Initialize`, `AdvanceFrame`, `HasValidResult`, `AttachBattlePreview`, `ShowBoard`, `Attach` |
 | 시드 기반 난수 | [PuzzleRandom.cs](../Assets/02_Scripts/PuzzleCore/Module/PuzzleRandom.cs) | `Next`, `NextDouble`, `SetSeed` |
 | 대전 피벗 충전·활성·연속 매칭 회복과 소비 감속 | [PivotMode.cs](../Assets/02_Scripts/Battle/Pivot/PivotMode.cs) | `AdvanceTick`, `Stop`, `GaugeUnits`, `GaugePoints`, `GaugePercent`, `GaugeRatio`, `IsActive`, `ComboCount`, `CurrentDrainPercent` |
 | 피벗 발동 기준·소모 총점·콤보 회복 설정 | [PivotSettings.cs](../Assets/02_Scripts/Battle/Pivot/PivotSettings.cs) | `Capacity`, `DrainCapacity`, `ActiveCapacity`, `RefillPercentPerRapidCombo`, `IsValid`, `CopyValidated`, `HasSameRules` |
 | 보드 통계·모드별 효과와 독립 피벗 모듈 연결 | [BattlePivotSession.cs](../Assets/02_Scripts/Battle/Pivot/BattlePivotSession.cs) | `BattlePivotSession`, `AdvanceAfterBoardTick`, `Dispose` |
 | 매칭·콤보·낙하 연쇄 소환, 85초 차단, 정찰병 이동과 출구 순환 | [BattleSummonField.cs](../Assets/02_Scripts/Battle/BattleSummonField.cs) · [ObjectiveManager.cs](../Assets/02_Scripts/PuzzleCore/Module/ObjectiveManager.cs) | `BuildRoute`, `AdvanceAfterBoardTick`, `CellCounts`, `TotalPlayerMatches`, `TotalComboMatches`, `TotalCascadeMatches` |
+| 정찰병 체력, 사수 표적 선택, 마비 트랩의 발동·재충전과 처치 | [BattleSummonField.cs](../Assets/02_Scripts/Battle/BattleSummonField.cs) | `Monster`, `MoveMonsters`, `FindTarget`, `FireShots`, `ApplyHit`, `TotalSpawned`, `DefeatedCount` |
 | 로비 미리보기와 배틀이 공유하는 최단 경로·봉쇄 접근 | [DefenseGridPath](../Assets/02_Scripts/Battle/BattleSummonField.cs) · [LobbyDefenseBoard.cs](../Assets/02_Scripts/Lobby/LobbyDefenseBoard.cs) | `FillDistances`, `Next`, `StepTowardExit` |
-| 양쪽 축소 전장의 셀별 정찰병 무리 및 전체 마릿수 | [BattleSummonFieldView.cs](../Assets/02_Scripts/Battle/BattleSummonFieldView.cs) | `Refresh`, `RefreshCell`, `Dispose` |
+| 최상단 내 전장과 로비 관람의 지형·배치·정찰병 이동·투사체·착탄 | [BattleSummonFieldView.cs](../Assets/02_Scripts/Battle/BattleSummonFieldView.cs) · [로비 전투 연출](../Assets/02_Scripts/Lobby/LobbyDefenseView.Combat.cs) | `DrawRoute`, `CreateDefender`, `AnimateRaiders`, `RefreshCombat`, `BattleRouteGraphic`, `RenderProjectile` |
 | 세 모드 피벗의 이웃 한 겹 추가 파괴 | [LinkPivotEffect.cs](../Assets/02_Scripts/Battle/Pivot/LinkPivotEffect.cs) | `LinkPivotEffect`, `ExpandTargets`, `ExpandSquareTargets`, `ExpandNeighbors` |
-| 플레이어 피벗 게이지·발동 문구·활성 중 보드 테두리 | [PivotGaugeView.cs](../Assets/02_Scripts/Battle/Pivot/PivotGaugeView.cs), [PuzzleBoardView.cs](../Assets/02_Scripts/PuzzleCore/View/PuzzleBoardView.cs) | `Refresh`, `PlayActivationLabel`, `SetPivotBorderVisible`, `Dispose` |
+| 플레이어 보드 맞춤·윗변의 피벗 게이지·발동 및 활성 테두리 | [BattleHudLayout.cs](../Assets/02_Scripts/Battle/BattleHudLayout.cs) · [PivotGaugeView.cs](../Assets/02_Scripts/Battle/Pivot/PivotGaugeView.cs) · [PuzzleBoardView.cs](../Assets/02_Scripts/PuzzleCore/View/PuzzleBoardView.cs) | `RefreshLayout`, `FitBattleBoard`, `PlayActivationLabel`, `SetPivotBorderVisible` |
 
 규칙/좌표/입력 기록 타입과 리플레이 파일 저장은 [DATA.md](DATA.md)의 코드 표를 함께 확인하세요.
 

@@ -161,6 +161,7 @@ internal sealed partial class LobbyNavigation
     private void RefreshBottomBar()
     {
         bool placing = _field.IsPlacing && _current == MainPage && _target == MainPage;
+        _historyEntry.SetActive(!placing && _current == MainPage && _target == MainPage);
         _tabInput.gameObject.SetActive(!placing);
         _placementBar.gameObject.SetActive(placing);
         if (placing)

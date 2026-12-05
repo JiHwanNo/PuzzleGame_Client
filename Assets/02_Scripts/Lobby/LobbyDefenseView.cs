@@ -503,7 +503,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
     }
 
     /// <summary><paramref name="direction"/> 열의 대기 또는 <paramref name="action"/> 동작 칸을 UV로 반환한다.</summary>
-    private static Rect PoseRegion(int direction, bool action) => new Rect(direction * 0.125f, action ? 0.25f : 0.75f, 0.125f, 0.25f);
+    internal static Rect PoseRegion(int direction, bool action) => new Rect(direction * 0.125f, action ? 0.25f : 0.75f, 0.125f, 0.25f);
 
     /// <summary><paramref name="parent"/> 아래에 한 변이 <paramref name="size"/>인 비입력 캐릭터 이미지를 만든다.</summary>
     private RawImage MakeIcon(Transform parent, float size)
@@ -638,7 +638,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         actor.Rect.localScale = Vector3.one * (size * (_placing ? 1.12f : 1.92f) / actor.Rect.rect.width);
         actor.Rect.anchoredPosition = ActorCenter(cell, size);
         actor.Group.alpha = cell == _selected && monster == null ? 0.35f : 1f;
-        int state = Animator.StringToHash("Base Layer." + pose + _directions[direction]);
+        int state = PoseState(pose, direction);
         bool changed = actor.Monster != monster || (monster == null && actor.Cell != cell);
         if (changed || actor.State != state || actor.ActionSecond != actionSecond)
         {
@@ -668,7 +668,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
     }
 
     /// <summary>화면상 <paramref name="aim"/>을 여덟 방향으로 바꾸고 첫 교전 전에는 서쪽 입구를 바라본다.</summary>
-    private static int DirectionIndex(Vector2 aim)
+    internal static int DirectionIndex(Vector2 aim)
     {
         if (aim == Vector2.zero)
         {
@@ -677,6 +677,9 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         float angle = Mathf.Atan2(aim.x, -aim.y) * Mathf.Rad2Deg;
         return (Mathf.RoundToInt(angle / 45f) + 8) % 8;
     }
+
+    /// <summary><paramref name="pose"/> 동작과 <paramref name="direction"/> 방향에 해당하는 전장 배우의 애니메이션 상태를 구한다.</summary>
+    internal static int PoseState(string pose, int direction) => Animator.StringToHash("Base Layer." + pose + _directions[direction]);
 
     /// <summary>화면에 보이는 유닛만 마지막 교전 방향으로 움직이고 타격 후 같은 방향의 대기로 되돌린다.</summary>
     private void AnimateUnits()
@@ -692,22 +695,33 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
             RawImage icon = _unitIcons[i];
             LobbyDefenseBoard.UnitContact contact = _session.ContactAt(cell);
             Vector2 aim = new Vector2(contact.ColumnDelta, -contact.RowDelta).normalized;
-            int direction = DirectionIndex(aim);
-            bool action = contact.Second > 0 && contact.Second == _session.Seconds && _elapsed < 0.42f;
-            icon.uvRect = PoseRegion(direction, action);
-            RectTransform rect = icon.rectTransform;
+            float shotAge = contact.Second > 0 && contact.Second == _session.Seconds ? _elapsed : 1f;
             float breath = 0.04f * Mathf.Sin((_session.Seconds % 2 + _elapsed) * Mathf.PI + cell);
-            rect.localScale = new Vector3(1f - breath * 0.5f, 1f + breath, 1f);
             float size = rectTransform.rect.width / LobbyDefenseBoard.Width;
-            Vector2 position = ActorCenter(cell, size);
-            if (action)
-            {
-                float reach = Mathf.Sin(_elapsed / 0.42f * Mathf.PI);
-                position += aim * (size * 0.22f * reach);
-            }
-            rect.anchoredPosition = position;
+            AnimateRabbit(icon, ActorCenter(cell, size), aim, size, shotAge, breath, false);
         }
         AnimateCombat();
+    }
+
+    /// <summary><paramref name="icon"/>의 토끼 사수를 <paramref name="position"/>에 세우고 <paramref name="aim"/>으로 조준한다.
+    /// <paramref name="size"/> 칸 너비, <paramref name="shotAge"/> 발사 경과 초, <paramref name="breath"/> 호흡량과 <paramref name="special"/>로 자세와 반동을 정한다.</summary>
+    internal static void AnimateRabbit(RawImage icon, Vector2 position, Vector2 aim, float size, float shotAge, float breath, bool special)
+    {
+        bool action = shotAge < 0.42f;
+        Rect region = PoseRegion(DirectionIndex(aim), action);
+        if (action && special)
+        {
+            region.y = 0f;
+        }
+        icon.uvRect = region;
+        RectTransform rect = icon.rectTransform;
+        rect.localScale = new Vector3(1f - breath * 0.5f, 1f + breath, 1f);
+        if (action)
+        {
+            float reach = Mathf.Sin(shotAge / 0.42f * Mathf.PI);
+            position += aim * (size * 0.22f * reach);
+        }
+        rect.anchoredPosition = position;
     }
 
     /// <summary>인벤토리에서 선택한 <paramref name="card"/>를 메인 전장의 배치 후보로 지정한다.</summary>

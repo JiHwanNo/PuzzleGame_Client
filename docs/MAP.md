@@ -62,8 +62,9 @@
 | 스테이지·90초 대전 준비 팝업·슬롯·라이프 | [PopupReady.cs](../Assets/02_Scripts/UI/Popup/PopupReady.cs) | [UI.md](UI.md#콘텐츠와-c-매핑) |
 | 로비 복귀 시 퍼즐·방치 골드 정산 | [LobbyDefenseBoard.cs](../Assets/02_Scripts/Lobby/LobbyDefenseBoard.cs) | [자리 비움과 복귀](LOBBY-DEFENSE.md#5-자리-비움과-복귀) |
 | 로비 튜토리얼·대전 진입·방어선 복사와 봉쇄 확인 | [LobbyMain.cs](../Assets/02_Scripts/Lobby/LobbyMain.cs) | [UI.md](UI.md#준비-팝업의-플레이-진입) |
-| 퍼즐 매칭으로 상대 전장에 소환·정찰병 이동·출구 순환 | [BattleSummonField.cs](../Assets/02_Scripts/Battle/BattleSummonField.cs) | [소환과 마지막 5초](INGAME-BATTLE.md#소환과-마지막-5초) · [코드 매핑](INGAME.md#콘텐츠와-c-매핑) |
-| 퍼즐 입력·게임 루프·종료 처리 | [PuzzleGameController.cs](../Assets/02_Scripts/PuzzleCore/Controller/PuzzleGameController.cs) | [INGAME.md](INGAME.md#콘텐츠와-c-매핑) |
+| 퍼즐 매칭으로 정찰병 소환·이동·출구 순환, 사격·트랩·처치 | [BattleSummonField.cs](../Assets/02_Scripts/Battle/BattleSummonField.cs) | [방어 전투](INGAME-BATTLE.md#방어선-연동안) · [코드 매핑](INGAME.md#콘텐츠와-c-매핑) |
+| 배틀 화면 배치·퍼즐 입력·시간 게이지·종료 | [BattleHudLayout.cs](../Assets/02_Scripts/Battle/BattleHudLayout.cs) · [PuzzleGameController.cs](../Assets/02_Scripts/PuzzleCore/Controller/PuzzleGameController.cs) | [인게임 코드 매핑](INGAME.md#콘텐츠와-c-매핑) |
+| 로비에서 지난 대전의 상대 방어 전장 관람 | [LobbyNavigation.Replays.cs](../Assets/02_Scripts/Lobby/LobbyNavigation.Replays.cs) | [로비 탭](LOBBY-TABS.md) |
 | 3매치·스왑·자동 셔플 | [ThreeMatchPuzzleBoard.cs](../Assets/02_Scripts/PuzzleCore/Module/Board/ThreeMatchPuzzleBoard.cs) | [INGAME.md](INGAME.md#콘텐츠와-c-매핑) |
 | 링크 연결 | [LinkPuzzleBoard.cs](../Assets/02_Scripts/PuzzleCore/Module/Board/LinkPuzzleBoard.cs) | [INGAME.md](INGAME.md#콘텐츠와-c-매핑) |
 | 탭 매치·연결 블럭 탐색 | [TapMatchPuzzleBoard.cs](../Assets/02_Scripts/PuzzleCore/Module/Board/TapMatchPuzzleBoard.cs) | [INGAME.md](INGAME.md#콘텐츠와-c-매핑) |
@@ -77,7 +78,7 @@
 | 블럭 애니메이션 | [PuzzleBlockView.cs](../Assets/02_Scripts/PuzzleCore/View/PuzzleBlockView.cs) | [INGAME.md](INGAME.md#콘텐츠와-c-매핑) |
 | 보드 좌표·링크 선·배치 | [PuzzleBoardView.cs](../Assets/02_Scripts/PuzzleCore/View/PuzzleBoardView.cs) | [INGAME.md](INGAME.md#콘텐츠와-c-매핑) |
 | 리플레이 기록·저장 | [ReplayStorage.cs](../Assets/02_Scripts/PuzzleCore/Module/ReplayStorage.cs) | [DATA.md](DATA.md#콘텐츠와-c-매핑) |
-| 리플레이 재생 | [ReplayController.cs](../Assets/02_Scripts/PuzzleCore/Controller/ReplayController.cs) | [INGAME.md](INGAME.md#콘텐츠와-c-매핑) |
+| 리플레이 재생·전장 뒤의 상대 퍼즐 미리보기 | [ReplayController.cs](../Assets/02_Scripts/PuzzleCore/Controller/ReplayController.cs) · [BattleReplayPreview.cs](../Assets/02_Scripts/Battle/BattleReplayPreview.cs) | [인게임 코드 매핑](INGAME.md#콘텐츠와-c-매핑) |
 | 스테이지 맵 편집·테스트 플레이 | [StageMapToolController.cs](../Assets/02_Scripts/StageMapTool/Runtime/StageMapToolController.cs) | [맵 툴 가이드](../Assets/06_Markdown/03_Data/STAGE_MAP_TOOL.md) |
 | 새 스테이지·Rule JSON 로드 | [StageInjection.cs](../Assets/02_Scripts/StageMapTool/StageInjection.cs) | [DATA.md](DATA.md#콘텐츠와-c-매핑) |
 | JSON 필드·enum·입력 타입 추가 | [PuzzleDefine.cs](../Assets/02_Scripts/PuzzleCore/Module/PuzzleDefine.cs) | [DATA.md](DATA.md#콘텐츠와-c-매핑) |

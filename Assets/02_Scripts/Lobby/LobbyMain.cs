@@ -67,7 +67,7 @@ public class LobbyMain : MonoBehaviour
     }
 
     /// <summary>로컬 기록 경로를 파일명 순으로 정렬해 <paramref name="files"/>에 반환한다.</summary>
-    private static bool TryGetReplayFiles(out string[] files)
+    internal static bool TryGetReplayFiles(out string[] files)
     {
         files = System.Array.Empty<string>();
         try

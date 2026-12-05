@@ -48,6 +48,8 @@ public class ReplayController : MonoBehaviour
     private bool _resultValid;
     /// <summary> 리플레이 보드의 남은 시간과 재생 상태를 표시합니다. </summary>
     [SerializeField] private TMP_Text _statusText;
+    private bool _compactBattlePreview;
+    private BattleReplayPreview _battlePreview;
     /// <summary> 리플레이 안내 문구를 결정하는 표시 상태입니다. </summary>
     private enum ReplayStatusState
     {
@@ -107,13 +109,27 @@ public class ReplayController : MonoBehaviour
         }
     }
 
-    /// <summary><paramref name="replayData"/>를 단독 재생하거나 <paramref name="prepared"/>로 확정한 대전 보드와 같은 조건에서 시작한다.</summary>
-    public void Initialize(ReplayData replayData, GameSpec prepared = null)
+    /// <summary><paramref name="replayData"/>를 <paramref name="prepared"/>의 규칙 또는 저장된 규칙으로 재생하고,
+    /// <paramref name="compactBattlePreview"/>이면 대전용 미리보기와 점수 한 줄을 표시한다.</summary>
+    public void Initialize(ReplayData replayData, GameSpec prepared = null, bool compactBattlePreview = false)
     {
+        _compactBattlePreview = compactBattlePreview;
+        if (_battlePreview != null)
+        {
+            _battlePreview.Dispose();
+            _battlePreview = null;
+        }
+        _board = null;
+        _replayData = replayData;
         _isInitialized = false;
         _isComplete = false;
         _resultValid = false;
         _lastStatusState = ReplayStatusState.None;
+        if (_compactBattlePreview && _statusText != null && replayData != null)
+        {
+            _battlePreview = new BattleReplayPreview(_statusText);
+            _statusText.gameObject.SetActive(false);
+        }
         if (_pivotSession != null)
         {
             _pivotSession.Dispose();
@@ -129,7 +145,6 @@ public class ReplayController : MonoBehaviour
             Debug.LogError($"[ReplayController] 지원하지 않는 수치 규칙 버전입니다: {replayData.numericRuleVersion}");
             return;
         }
-        _replayData = replayData;
         _frameCount = 0;
         _inputIndex = 0;
         _inputEndIndex = 0;
@@ -224,7 +239,14 @@ public class ReplayController : MonoBehaviour
             replayBoardView.InputEnabled = false;
             replayBoardView.skipCameraAlign = true;
             replayBoardView.DrawBoard(_board, replaySpec.rule.boardShape);
-            AlignToTopRight();
+            if (_battlePreview != null)
+            {
+                _battlePreview.ShowBoard(replayBoardView);
+            }
+            else if (!_compactBattlePreview)
+            {
+                AlignToTopRight();
+            }
         }
 
         _isInitialized = true;
@@ -324,6 +346,11 @@ public class ReplayController : MonoBehaviour
                 Debug.LogError("[ReplayController] 기록된 종료 틱 또는 점수와 재생 결과가 다릅니다.");
             }
         }
+        if (replayBoardView == null && (_isComplete || _frameCount % GameSpec.LogicFramesPerSecond == 0))
+        {
+            // 상대 전장만 재생하는 로비에서는 소비할 퍼즐 뷰가 없으므로 연출 요청을 초마다 비운다.
+            _board.FetchActions();
+        }
     }
 
     /// <summary> 논리 판정과 독립적으로 리플레이 상태를 화면에 표시합니다. </summary>
@@ -333,12 +360,21 @@ public class ReplayController : MonoBehaviour
         {
             return;
         }
-        _statusText.gameObject.SetActive(_replayData != null);
+        _statusText.gameObject.SetActive(_replayData != null && !_compactBattlePreview);
         if (_replayData == null)
         {
             return;
         }
 
+        if (_compactBattlePreview)
+        {
+            if (_battlePreview != null)
+            {
+                _battlePreview.UpdateSafeArea();
+                UpdateBattleScore(_battlePreview.Status);
+            }
+            return;
+        }
         UpdateStatusPosition();
         ReplayStatusState statusState;
         int seconds = -1;
@@ -408,9 +444,54 @@ public class ReplayController : MonoBehaviour
         }
         _statusText.text = text;
     }
+
+    /// <summary><paramref name="status"/>에 대전 중 상대 점수를 한 줄로 표시하고, 재생이나 결과 비교가 실패하면 원인을 표시한다.</summary>
+    private void UpdateBattleScore(TMP_Text status)
+    {
+        ReplayStatusState state = ReplayStatusState.Playing;
+        if (!_isInitialized)
+        {
+            state = ReplayStatusState.Failed;
+        }
+        else if (_isComplete && !_resultValid)
+        {
+            state = ReplayStatusState.Mismatch;
+        }
+        int score = CurrentScore;
+        if (_lastStatusState == state && _lastStatusScore == score)
+        {
+            return;
+        }
+        _lastStatusState = state;
+        _lastStatusScore = score;
+        if (state == ReplayStatusState.Playing)
+        {
+            status.color = new Color32(189, 194, 195, 255);
+            status.text = $"상대 {score}점";
+        }
+        else
+        {
+            status.color = new Color32(255, 222, 132, 255);
+            status.text = state == ReplayStatusState.Failed ? "상대 재생 실패" : "상대 기록 불일치";
+        }
+    }
+
+    /// <summary>대전 상대의 검정 미리보기를 캐릭터 아래의 <paramref name="host"/>에 연결한다.</summary>
+    internal void AttachBattlePreview(RectTransform host)
+    {
+        if (_battlePreview != null && host != null)
+        {
+            _battlePreview.Attach(host);
+        }
+    }
+
     /// <summary> 컨트롤러 제거 시 상대 보드의 피벗 효과 구독을 정리합니다. </summary>
     private void OnDestroy()
     {
+        if (_battlePreview != null)
+        {
+            _battlePreview.Dispose();
+        }
         if (_pivotSession != null)
         {
             _pivotSession.Dispose();

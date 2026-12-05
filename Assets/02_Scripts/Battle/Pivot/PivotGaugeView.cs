@@ -23,42 +23,43 @@ namespace Battle.Pivot
         /// <summary> 마지막으로 표시한 활성 상태입니다. </summary>
         private bool _lastActive;
 
-        /// <summary> 타이머의 배치와 폰트로 피벗 상태와 충전량을 표시합니다. </summary>
-        public PivotGaugeView(TMP_Text template, PivotMode mode)
+        /// <summary>보드 바로 위 <paramref name="host"/>에 <paramref name="template"/>의 글꼴로 <paramref name="mode"/>의 충전량과 발동을 표시한다.</summary>
+        public PivotGaugeView(RectTransform host, TMP_Text template, PivotMode mode)
         {
             _mode = mode;
-            RectTransform source = template.rectTransform;
-            RectTransform root = CreateRect("PivotGauge", source.parent);
+            RectTransform root = CreateRect("PivotGauge", host);
             _root = root.gameObject;
-            root.anchorMin = source.anchorMin;
-            root.anchorMax = source.anchorMax;
-            root.pivot = source.pivot;
-            root.anchoredPosition = source.anchoredPosition + new Vector2(0f, -source.rect.height - 8f);
-            root.sizeDelta = new Vector2(340f, 60f);
+            root.anchorMin = Vector2.zero;
+            root.anchorMax = Vector2.one;
+            root.offsetMin = root.offsetMax = Vector2.zero;
 
             RectTransform labelRect = CreateRect("State", root);
-            labelRect.anchorMin = new Vector2(0f, 0.57f);
-            labelRect.anchorMax = Vector2.one;
+            labelRect.anchorMin = new Vector2(0.04f, 0f);
+            labelRect.anchorMax = new Vector2(0.31f, 1f);
             labelRect.offsetMin = Vector2.zero;
             labelRect.offsetMax = Vector2.zero;
             _label = labelRect.gameObject.AddComponent<TextMeshProUGUI>();
             _label.font = template.font;
             _label.fontSharedMaterial = template.fontSharedMaterial;
-            _label.fontSize = 22f;
+            _label.enableAutoSizing = true;
+            _label.fontSizeMin = 12f;
+            _label.fontSizeMax = 21f;
+            _label.textWrappingMode = TextWrappingModes.NoWrap;
             _label.color = new Color32(216, 255, 246, 255);
-            _label.alignment = TextAlignmentOptions.Left;
+            _label.alignment = TextAlignmentOptions.Right;
             _label.raycastTarget = false;
 
             RectTransform announcement = CreateRect("PivotActivation", root);
-            announcement.anchorMin = Vector2.zero;
-            announcement.anchorMax = Vector2.zero;
-            announcement.pivot = new Vector2(0f, 1f);
-            announcement.anchoredPosition = new Vector2(0f, -6f);
-            announcement.sizeDelta = new Vector2(root.sizeDelta.x, 48f);
+            announcement.anchorMin = new Vector2(0.74f, 0f);
+            announcement.anchorMax = Vector2.one;
+            announcement.offsetMin = announcement.offsetMax = Vector2.zero;
             _activationLabel = announcement.gameObject.AddComponent<TextMeshProUGUI>();
             _activationLabel.font = template.font;
             _activationLabel.fontSharedMaterial = template.fontSharedMaterial;
-            _activationLabel.fontSize = 34f;
+            _activationLabel.enableAutoSizing = true;
+            _activationLabel.fontSizeMin = 12f;
+            _activationLabel.fontSizeMax = 24f;
+            _activationLabel.textWrappingMode = TextWrappingModes.NoWrap;
             _activationLabel.alignment = TextAlignmentOptions.Left;
             _activationLabel.color = new Color32(255, 221, 112, 255);
             _activationLabel.text = "피벗 발동!";
@@ -66,10 +67,10 @@ namespace Battle.Pivot
             _activationLabel.gameObject.SetActive(false);
 
             RectTransform track = CreateRect("Track", root);
-            track.anchorMin = Vector2.zero;
-            track.anchorMax = Vector2.zero;
-            track.pivot = Vector2.zero;
-            track.sizeDelta = new Vector2(264f, 34f);
+            track.anchorMin = new Vector2(0.32f, 0.5f);
+            track.anchorMax = new Vector2(0.72f, 0.5f);
+            track.anchoredPosition = Vector2.zero;
+            track.sizeDelta = new Vector2(0f, 34f);
             Image background = track.gameObject.AddComponent<Image>();
             background.sprite = AssetManager.Instance.LoadAsset<Sprite>("PivotGaugeFrame");
             background.raycastTarget = false;
@@ -120,7 +121,7 @@ namespace Battle.Pivot
             }
         }
 
-        /// <summary>게이지 아래에 발동 문구를 한 번 띄우고 잠시 유지한 뒤 지웁니다.</summary>
+        /// <summary>게이지 옆에 발동 문구를 한 번 띄우고 잠시 유지한 뒤 지운다.</summary>
         private void PlayActivationLabel()
         {
             if (_announcement != null)

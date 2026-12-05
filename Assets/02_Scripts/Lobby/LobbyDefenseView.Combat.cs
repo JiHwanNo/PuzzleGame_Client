@@ -6,8 +6,8 @@ using UnityEngine.UI;
 internal sealed partial class LobbyDefenseView
 {
     private const float ReleaseTime = 0.12f;
-    private const float ImpactTime = 0.48f;
-    private const float ImpactEnd = 0.78f;
+    internal const float ImpactTime = 0.48f;
+    internal const float ImpactEnd = 0.78f;
     private const float CellWidth = FieldWidth / (float)LobbyDefenseBoard.Width;
     private readonly RectTransform[] _rows = new RectTransform[LobbyDefenseBoard.Height];
     private readonly List<RaiderActor> _raiderActors = new List<RaiderActor>();
@@ -281,28 +281,33 @@ internal sealed partial class LobbyDefenseView
     /// <summary><paramref name="shot"/>의 화살 또는 마법탄을 사수에서 움직이는 실제 표적으로 보내고 착탄을 표시한다.</summary>
     private void AnimateShot(Shot shot)
     {
-        RawImage image = shot.Image;
-        image.enabled = _elapsed >= ReleaseTime && _elapsed < ImpactEnd && _raiders != null;
+        Vector2 from = ActorCenter(shot.From, CellWidth);
+        Vector2 to = RaiderPosition(shot.Target);
+        RenderProjectile(shot.Image, from, to, shot.Arrow, _elapsed, _placing ? 24f : 38f);
+    }
+
+    /// <summary><paramref name="image"/>의 습격대 아틀라스에서 <paramref name="arrow"/>에 맞는 탄을 <paramref name="from"/>에서 <paramref name="to"/>로 날린다.
+    /// <paramref name="elapsed"/>가 착탄 시점에 닿으면 <paramref name="size"/> 기준으로 불꽃을 키우며 지운다.</summary>
+    internal static void RenderProjectile(RawImage image, Vector2 from, Vector2 to, bool arrow, float elapsed, float size)
+    {
+        image.enabled = elapsed >= ReleaseTime && elapsed < ImpactEnd && image.texture != null;
         if (!image.enabled)
         {
             return;
         }
-        Vector2 from = ActorCenter(shot.From, CellWidth);
-        Vector2 to = RaiderPosition(shot.Target);
-        float size = _placing ? 24f : 38f;
         RectTransform rect = image.rectTransform;
-        if (_elapsed < ImpactTime)
+        if (elapsed < ImpactTime)
         {
-            float t = Mathf.InverseLerp(ReleaseTime, ImpactTime, _elapsed);
+            float t = Mathf.InverseLerp(ReleaseTime, ImpactTime, elapsed);
             Vector2 aim = to - from;
-            image.uvRect = AtlasRegion(shot.Arrow ? 0 : 1, false);
+            image.uvRect = AtlasRegion(arrow ? 0 : 1, false);
             image.color = Color.white;
             rect.anchoredPosition = Vector2.Lerp(from, to, 0.2f + 0.8f * t);
             rect.localEulerAngles = new Vector3(0f, 0f, Mathf.Atan2(aim.y, aim.x) * Mathf.Rad2Deg);
             rect.sizeDelta = Vector2.one * size;
             return;
         }
-        float f = Mathf.InverseLerp(ImpactTime, ImpactEnd, _elapsed);
+        float f = Mathf.InverseLerp(ImpactTime, ImpactEnd, elapsed);
         image.uvRect = AtlasRegion(2, false);
         image.color = new Color(1f, 1f, 1f, 1f - f);
         rect.anchoredPosition = to;

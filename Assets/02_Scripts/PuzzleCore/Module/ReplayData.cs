@@ -41,6 +41,10 @@ namespace Puzzle.Core
         public int ScoutStepFrames;
         /// <summary>구형 기록의 이동 간격을 초당 한 칸으로 복원합니다.</summary>
         public int EffectiveScoutStepFrames => ScoutStepFrames == 0 ? GameSpec.LogicFramesPerSecond : ScoutStepFrames;
+        /// <summary>양쪽 전장에서 새 정찰병에게 주는 체력이다. 구형 기록은 0이다.</summary>
+        public int ScoutHealth;
+        /// <summary>기록에 정찰병 체력이 없으면 초기 기본 체력을 복원한다.</summary>
+        public int EffectiveScoutHealth => ScoutHealth == 0 ? GameSpec.DefaultScoutHealth : ScoutHealth;
 
         /// <summary> 기록 당시 피벗 규칙입니다. 없는 기존 기록은 기본 설정으로 표시합니다. </summary>
         public PivotSettings pivotSettings;
@@ -54,7 +58,7 @@ namespace Puzzle.Core
                 numericRuleVersion < 0 || numericRuleVersion > CurrentNumericRuleVersion ||
                 (timeLimit != 60f && timeLimit != GameSpec.BattleDurationSeconds) ||
                 frameCount != (ulong)(timeLimit * GameSpec.LogicFramesPerSecond) ||
-                finalScore < 0 || ScoutStepFrames < 0 || inputs == null || inputEnds == null ||
+                finalScore < 0 || ScoutStepFrames < 0 || ScoutHealth < 0 || inputs == null || inputEnds == null ||
                 string.IsNullOrEmpty(ruleAddress) || string.IsNullOrEmpty(stageAddress))
             {
                 return false;

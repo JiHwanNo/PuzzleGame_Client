@@ -15,9 +15,11 @@
 | Rule/Stage 로드·사양 병합·시드 생성 | [StageInjection.cs](../Assets/02_Scripts/StageMapTool/StageInjection.cs) | `MakeGameSpec`, `MakeGameSpecFromData`, `TryBuildRuleSpec`, `TryResolveStage`, `SetPreparedBattle`, `GetGameSpec`, `SetReplayData` |
 | 게임 사양·스테이지·셀 데이터 정의 | [GameSpec.cs](../Assets/02_Scripts/PuzzleCore/Module/GameSpec.cs) | `GameSpec`, `GameSpec.mode`, `GameSpec.pivotSettings`, `UseLegacyAutomaticCombos`, `UseRecordedBattleDuration`, `UseLegacyNumericRules`, `UseLegacyLinkLayout`, `BattleFrameCount`, `StageData`, `HasValidCoordinates`, `CellData`, `GetBlock` |
 | 규칙·블럭·목표 데이터, enum, 좌표, 입력 기록 | [PuzzleDefine.cs](../Assets/02_Scripts/PuzzleCore/Module/PuzzleDefine.cs) | `GameRuleContainer`, `RuleData`, `BlockData`, `ObjectiveData`, `GridPos`, `InputRecord`, `InputEndRecord` |
-| 리플레이 저장 형식 | [ReplayData.cs](../Assets/02_Scripts/PuzzleCore/Module/ReplayData.cs) | `ReplayData`, `BattleDefenseSnapshot`, `PlacedCard`, `IsCompleteBattleRecord`, `HasCompatibleBattleRules`, `pivotSettings`, `comboRuleVersion`, `numericRuleVersion` |
+| 리플레이 저장 형식과 방어선 호환 | [ReplayData.cs](../Assets/02_Scripts/PuzzleCore/Module/ReplayData.cs) | `ReplayData`, `BattleDefenseSnapshot`, `PlacedCard`, `GetAttackIntervalFrames`, `IsCompleteBattleRecord`, `HasCompatibleBattleRules`, `EffectiveScoutHealth`, `pivotSettings`, `comboRuleVersion`, `numericRuleVersion` |
 | Rule JSON 및 리플레이에 보관하는 피벗 충전·소모·회복 규칙 | [PivotSettings.cs](../Assets/02_Scripts/Battle/Pivot/PivotSettings.cs) | `Capacity`, `DrainCapacity`, `RefillPercentPerRapidCombo`, `IsValid`, `CopyValidated`, `HasSameRules` |
 | 리플레이 JSON 저장·로드·저장 경로 | [ReplayStorage.cs](../Assets/02_Scripts/PuzzleCore/Module/ReplayStorage.cs) | `Save`, `Load`, `GetReplayDirectoryPath` |
+| 로비 기록 목록과 당시 상대 전장의 재생 | [LobbyNavigation.Replays.cs](../Assets/02_Scripts/Lobby/LobbyNavigation.Replays.cs) · [BattleSummonField.cs](../Assets/02_Scripts/Battle/BattleSummonField.cs) | `OpenBattleHistory`, `HasReplayField`, `PlayHistoryRow`, `ReplayOpponent`, `StopHistoryPlayback` |
+| 대전 상대 보드의 명암 변환 | [BattleReplayPreview.cs](../Assets/02_Scripts/Battle/BattleReplayPreview.cs) · [BattleReplayInk.shader](../Assets/04_Resources/Ingame/BattleReplayInk.shader) | `ShowBoard`, Addressables 주소 `BattleReplayInk` |
 
 ---
 
@@ -120,6 +122,7 @@ GameSpec
     "timeLimit": 90,
     "frameCount": 4500,
     "ScoutStepFrames": 50,
+    "ScoutHealth": 12,
     "finalScore": 30,
     "ruleAddress": "LinkMatchRule",
     "stageAddress": "Stage",
@@ -146,6 +149,7 @@ GameSpec
 | `numericRuleVersion` | int | 현재 1: 시간 표현 오차 보정·정수 점수. 누락된 기존 기록의 0: 이전 float 계산 복원 |
 | `frameCount` | ulong | 기록에서 실제로 완료한 총 논리 틱 수 |
 | `ScoutStepFrames` | int | 양쪽 전장의 정찰병이 한 칸 걷는 논리 틱 수. 첫 기록은 GameScene의 `PuzzleGameController._scoutStepFrames`를 저장하고 대전·재도전은 상대 기록의 값을 복원한다. 필드가 없거나 0이면 50틱, 음수인 배틀 기록은 배제한다. |
+| `ScoutHealth` | int | 양쪽 정찰병의 시작 체력. 첫 기록은 GameScene의 `_scoutHealth`를 사용한다. 이후 경기와 재도전은 상대 기록의 체력을 쓰며 누락·0이면 12로 시작한다. 로비에서 누락·0인 과거 경기를 관람할 때는 당시의 소환·이동만 복원한다. 음수는 거부한다. |
 | `finalScore` | int | 재생 결과와 비교할 최종 점수. 새 규칙은 int.MaxValue에서 포화 |
 | `ruleFingerprint` | string | 파싱한 Rule 내용의 해시. 값이 있는 기록은 현재 내용과 일치해야 대전 상대로 선택한다. |
 | `playerDefense`, `opponentDefense` | BattleDefenseSnapshot | 각자의 20×10 입·출구, 경로 길이(봉쇄 −1), 배치 카드·능력치·사거리와 트랩 마비·재충전·잔여 시간을 저장한다. 버전 2는 카드별 `AttackIntervalFrames`에 사격 주기(0이면 사격 없음)를 기록한다. 버전 1에서는 사거리 2 이상인 기존 원거리 카드의 50틱 주기를 복원한다. 첫 판과 구형 기록에는 상대 배치가 없을 수 있다. |
@@ -159,6 +163,9 @@ GameSpec
 | `recordedAt` | string | 기록 일시 (ISO 8601) |
 
 ### 리플레이 입력 순서
+
+로비의 [대전 리플레이](LOBBY-TABS.md#메인)는 양쪽 배치가 유효한 90초 완주 기록을 고른다. 저장된 내 퍼즐 입력·시드를 별도 보드에 적용하고 그 보드의 매칭을 같은 틱에 `opponentDefense`로 보낸다. 상대 배치가 없는 첫 판·구형 기록은 목록에서 제외한다. 관람 결과를 새 경기로 저장하지 않는다.
+
 - 새 `InputRecord`와 `InputEndRecord`는 공통 증가 순서인 `ulong sequence`를 저장한다. 같은 고정 틱 안에서 좌표 입력과 손 떼기 이벤트가 섞여도 원래 순서로 복원한다.
 - 기록 프레임은 입력 판정을 실행한 고정 틱이며 0부터 시작한다. 이전 형식의 기록은 읽을 수 있지만 이전 가변 프레임 게임 결과의 완전한 재현은 보장하지 않는다.
 

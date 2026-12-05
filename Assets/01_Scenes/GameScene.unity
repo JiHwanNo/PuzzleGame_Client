@@ -715,6 +715,7 @@ MonoBehaviour:
   _resultPanel: {fileID: 2100000300}
   _summaryText: {fileID: 2100000402}
   _scoutStepFrames: 50
+  _scoutHealth: 12
 --- !u!1 &1516149940
 GameObject:
   m_ObjectHideFlags: 0

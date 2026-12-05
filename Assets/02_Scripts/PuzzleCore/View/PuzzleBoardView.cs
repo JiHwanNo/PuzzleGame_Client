@@ -446,6 +446,32 @@ public class PuzzleBoardView : MonoBehaviour
         transform.localPosition = new Vector3(0, finalY, 0);
     }
 
+    /// <summary><paramref name="camera"/>의 <paramref name="pixels"/> 안에 육각 셀까지 맞추고 <paramref name="alignTop"/>이면 위로, 기본은 아래로 정렬해 화면 영역을 반환한다.</summary>
+    internal Rect FitBattleBoard(Camera camera, Rect pixels, bool alignTop = false)
+    {
+        float cell = cellSize;
+        bool hexagonal = _cachedBoardShape == BoardShape.Hexagon;
+        float width = (_board.Width + (hexagonal ? 1f / 3f : 0f)) * cell;
+        float bottom = GetLocalPos(new GridPos(0, 0)).y - cell * 0.5f;
+        int highestColumn = Mathf.Min(1, _board.Width - 1);
+        float top = GetLocalPos(new GridPos(highestColumn, _board.Height - 1)).y + cell * 0.5f;
+        float height = top - bottom;
+        float pixelsPerUnit = Mathf.Min(pixels.width / width, pixels.height / height);
+        Vector2 size = new Vector2(width, height) * pixelsPerUnit;
+        float y = alignTop ? pixels.yMax - size.y : pixels.yMin;
+        Rect boardPixels = new Rect(pixels.center.x - size.x * 0.5f, y, size.x, size.y);
+
+        float worldScale = pixelsPerUnit * camera.orthographicSize * 2f / camera.pixelHeight;
+        Transform parent = transform.parent;
+        float parentScale = parent == null ? 1f : parent.lossyScale.x;
+        transform.localScale = Vector3.one * (worldScale / parentScale);
+        float depth = camera.WorldToScreenPoint(transform.position).z;
+        Vector2 center = boardPixels.center;
+        Vector3 worldCenter = camera.ScreenToWorldPoint(new Vector3(center.x, center.y, depth));
+        transform.position = worldCenter - transform.TransformVector(Vector3.up * ((top + bottom) * 0.5f));
+        return boardPixels;
+    }
+
     /// <summary> 기존 셀과 블럭 뷰를 반환하고 보드 표시 상태를 비웁니다. </summary>
     private void ClearBoard()
     {

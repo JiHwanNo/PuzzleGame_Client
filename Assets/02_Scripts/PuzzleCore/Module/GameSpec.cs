@@ -17,6 +17,8 @@ namespace Puzzle.Core
         public const int BattleDurationSeconds = 90;
         /// <summary> 대전 한 판의 총 논리 틱 수입니다. </summary>
         public const int BattleFrameCount = LogicFramesPerSecond * BattleDurationSeconds;
+        /// <summary>배틀 정찰병의 초기 기본 체력이며 구형 기록 복원에도 사용한다.</summary>
+        public const int DefaultScoutHealth = 12;
         /// <summary> 게임 종료 규칙입니다. 기존 데이터의 기본값은 스테이지입니다. </summary>
         public GameMode mode;
         /// <summary> 이전 기록 재생에서만 자동 연쇄를 콤보에 포함하는 규칙을 복원합니다. </summary>
