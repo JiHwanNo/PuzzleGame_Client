@@ -17,6 +17,8 @@ internal sealed partial class LobbyNavigation
     private int _firstInventoryRow = -1;
     private bool _revealNewestCard;
     private const float DetailZoomSeconds = .28f;
+    private const float DetailPortraitWidth = .52f;
+    private const float DetailPortraitHeight = .565f;
     private Texture2D _cardFrame;
     private TMP_Text _inventoryTitle;
     private TMP_Text _emptyInventory;
@@ -36,7 +38,17 @@ internal sealed partial class LobbyNavigation
     private RectTransform _rangeGrid;
     private readonly List<Image> _rangeCells = new List<Image>();
     private GameObject _detailPanel;
-    private InventoryArt _detailArt;
+    private LobbyCardPortrait _detailPortrait;
+    private RectTransform _detailSafeArea;
+    private RectTransform _overview;
+    private RectTransform _attackPreview;
+    private Button _inspectAttack;
+    private Texture2D _detailIcons;
+    private TMP_Text _detailName;
+    private readonly RawImage[] _detailStars = new RawImage[3];
+    private TMP_Text _detailStatus;
+    private int _expandedStat = -1;
+    private float _nextPreviewAttack;
     private LobbyCard _detailCard;
     private int _detailCell;
     private Button _detailPlace;
@@ -82,10 +94,7 @@ internal sealed partial class LobbyNavigation
     private Image _detailShade;
     private CanvasGroup _detailControls;
     private TMP_Text _detailGrade;
-    private TMP_Text _detailGradeBand;
-    private DetailStatRow _attackRow;
-    private DetailStatRow _defenseRow;
-    private DetailStatRow _healthRow;
+    private readonly DetailStatRow[] _detailRows = new DetailStatRow[3];
     private float _detailProgress;
     private bool _detailClosing;
     private bool _placeOnClose;
@@ -272,7 +281,7 @@ internal sealed partial class LobbyNavigation
         Outline glow = slot.Border.gameObject.AddComponent<Outline>();
         glow.effectColor = new Color32(255, 177, 27, 155);
         glow.effectDistance = new Vector2(3f, 3f);
-        slot.Art = BuildOwnedArt(Box("Face", slot.Rect, .035f, .026f, .965f, .974f), false);
+        slot.Art = BuildOwnedArt(Box("Face", slot.Rect, .035f, .026f, .965f, .974f));
         return slot;
     }
 
@@ -288,25 +297,14 @@ internal sealed partial class LobbyNavigation
         public TMP_Text Action;
     }
 
-    /// <summary>상세 표의 능력치 한 줄에 종류 기본값, 카드의 뽑기 보너스, 합산한 전투 값을 표시한다.</summary>
+    /// <summary>능력치 행의 합계와 펼침 상태에서 읽을 산출 내역을 보관한다.</summary>
     private sealed class DetailStatRow
     {
-        public TMP_Text Base;
-        public TMP_Text Bonus;
-        public TMP_Text Growth;
-        public TMP_Text Remaining;
+        public RectTransform Rect;
+        public RectTransform Summary;
+        public TMP_Text Breakdown;
+        public TMP_Text Chevron;
         public TMP_Text Total;
-
-        /// <summary><paramref name="baseValue"/>·<paramref name="bonus"/>·<paramref name="growth"/>·<paramref name="total"/>과
-        /// <paramref name="limit"/>까지 남은 성장 점수를 각 열에 표시한다.</summary>
-        public void Bind(int baseValue, int bonus, int growth, int total, int limit)
-        {
-            Base.text = baseValue.ToString();
-            Bonus.text = $"+{bonus}";
-            Growth.text = $"+{growth}";
-            Remaining.text = System.Math.Max(0, limit - growth).ToString();
-            Total.text = total.ToString();
-        }
     }
 
     /// <summary>스크롤할 때 보이는 카드 한 장에 재사용하는 그림과 상세 보기 입력을 보관한다.</summary>
@@ -640,7 +638,7 @@ internal sealed partial class LobbyNavigation
         slot.Inspect.targetGraphic = slot.Rect.GetComponent<Image>();
         slot.Inspect.onClick.AddListener(() => InspectCard(slot));
         RectTransform face = FitCard("Face", slot.Rect);
-        slot.Art = BuildOwnedArt(face, false);
+        slot.Art = BuildOwnedArt(face);
         CardIcon(Box("InspectIcon", face, .805f, .834f, .95f, .943f), 2);
         return slot;
     }
@@ -655,8 +653,8 @@ internal sealed partial class LobbyNavigation
         return face;
     }
 
-    /// <summary><paramref name="face"/>에 공용 원화와 캐릭터 창을 배치하며 <paramref name="large"/>면 상세용 글자 크기를 사용한다.</summary>
-    private InventoryArt BuildOwnedArt(RectTransform face, bool large)
+    /// <summary><paramref name="face"/>에 목록용 카드의 공용 프레임, 초상과 능력치 표시를 배치한다.</summary>
+    private InventoryArt BuildOwnedArt(RectTransform face)
     {
         RawImage frame = face.gameObject.AddComponent<RawImage>();
         frame.texture = _cardFrame;
@@ -681,23 +679,23 @@ internal sealed partial class LobbyNavigation
             RectTransform star = Box("Star" + (i + 1), stars, i / 3f, 0, (i + 1) / 3f, 1);
             art.Stars[i] = CardIcon(star, 0);
         }
-        art.Grade = Label(grade, "", .48f, .075f, .96f, .93f, large ? 34 : 21);
+        art.Grade = Label(grade, "", .48f, .075f, .96f, .93f, 21);
         art.Grade.fontStyle = FontStyles.Bold;
         art.Grade.fontSizeMin = 9;
         art.Grade.textWrappingMode = TextWrappingModes.NoWrap;
-        art.Name = Label(face, "", .075f, .246f, .925f, .354f, large ? 60 : 30);
+        art.Name = Label(face, "", .075f, .246f, .925f, .354f, 30);
         art.Name.fontStyle = FontStyles.Bold;
         art.Name.color = Pearl;
         art.Name.textWrappingMode = TextWrappingModes.NoWrap;
-        art.Stats = Label(face, "", .06f, .14f, .94f, .242f, large ? 40 : 23);
+        art.Stats = Label(face, "", .06f, .14f, .94f, .242f, 23);
         art.Stats.color = PageBackground;
         art.Stats.fontSizeMin = 10;
         art.Stats.textWrappingMode = TextWrappingModes.NoWrap;
-        art.Bonus = Label(face, "", .075f, .051f, .61f, .144f, large ? 32 : 18);
+        art.Bonus = Label(face, "", .075f, .051f, .61f, .144f, 18);
         art.Bonus.color = Lemon;
         art.Bonus.fontSizeMin = 9;
         art.Bonus.textWrappingMode = TextWrappingModes.NoWrap;
-        art.Action = Label(face, "", .61f, .051f, .927f, .144f, large ? 30 : 17);
+        art.Action = Label(face, "", .61f, .051f, .927f, .144f, 17);
         art.Action.color = Mint;
         art.Action.fontSizeMin = 9;
         art.Action.textWrappingMode = TextWrappingModes.NoWrap;
@@ -713,14 +711,20 @@ internal sealed partial class LobbyNavigation
         art.Bonus.text = $"보너스 +{owned.BonusTotal}";
         art.Grade.text = owned.Grade;
         art.Grade.color = owned.HasGoldStars ? Lemon : Pearl;
+        BindGradeStars(art.Stars, owned);
+        art.Action.text = owned.Cell < 0 ? "미배치" : "배치 중";
+    }
+
+    /// <summary><paramref name="stars"/>에 <paramref name="owned"/>의 등급과 일치하는 수의 은별 또는 금별을 표시한다.</summary>
+    private static void BindGradeStars(RawImage[] stars, LobbyCard owned)
+    {
         int starCount = owned.StarCount;
         Rect starRegion = LobbyDefenseView.CardIconRegion(owned.HasGoldStars ? 1 : 0);
-        for (int i = 0; i < art.Stars.Length; i++)
+        for (int i = 0; i < stars.Length; i++)
         {
-            art.Stars[i].uvRect = starRegion;
-            art.Stars[i].gameObject.SetActive(i < starCount);
+            stars[i].uvRect = starRegion;
+            stars[i].gameObject.SetActive(i < starCount);
         }
-        art.Action.text = owned.Cell < 0 ? "미배치" : "배치 중";
     }
 
     /// <summary><paramref name="rect"/>에 아틀라스의 <paramref name="index"/>번째 아이콘을 표시하고 입력은 카드에 전달한다.</summary>
@@ -744,41 +748,150 @@ internal sealed partial class LobbyNavigation
         return button;
     }
 
-    /// <summary>인벤토리 위에 한 장의 그림과 특수 동작을 보여주는 상세 화면을 준비한다.</summary>
+    /// <summary>캐릭터를 중앙에 크게 두고 능력치 목록과 공격 미리보기를 오가는 카드 상세를 만든다.</summary>
     private void BuildCardDetail()
     {
         RectTransform overlay = Panel("CardDetail", _root, 0, 0, 1, 1, Color.clear);
         _detailPanel = overlay.gameObject;
         _detailShade = overlay.GetComponent<Image>();
-        _detailBounds = Box("DetailCard", overlay, .10f, .555f, .90f, .95f);
-        _detailArt = BuildOwnedArt(FitCard("Face", _detailBounds), true);
-        RectTransform controls = Box("Controls", overlay, 0, 0, 1, 1);
+        _detailSafeArea = Box("SafeArea", overlay, 0, 0, 1, 1);
+        _detailBounds = JellyPanel("DetailCard", _detailSafeArea, .025f, .016f, .975f, .984f, PageBackground);
+        _detailIcons = AssetManager.Instance.LoadAsset<Texture2D>("LobbyCardDetailIcons");
+        BuildDetailHero();
+        RectTransform controls = Box("Controls", _detailBounds, 0, 0, 1, 1);
         _detailControls = controls.gameObject.AddComponent<CanvasGroup>();
-        _detailTags = Box("DetailTags", controls, .055f, .503f, .945f, .55f);
-        BuildDetailStats(controls);
-        BuildCombatDetails(controls);
-        RectTransform closeArea = Panel("Close", controls, .83f, .865f, .96f, .968f, Color.clear);
-        Image closeIcon = Box("Icon", closeArea, .23f, .18f, .77f, .82f).gameObject.AddComponent<Image>();
-        closeIcon.sprite = AssetManager.Instance.LoadAsset<Sprite>("LobbyCardBack");
-        closeIcon.preserveAspect = true;
-        closeIcon.raycastTarget = false;
-        _detailClose = closeArea.gameObject.AddComponent<Button>();
-        _detailClose.targetGraphic = closeIcon;
-        _detailClose.onClick.AddListener(() => CloseCardDetail(false));
-        Button replay = CardButton(controls, "Replay", "다시 재생", new Rect(.04f, .04f, .195f, .077f), 24, Mint);
-        replay.onClick.AddListener(_detailArt.Portrait.PlaySpecial);
-        Button salvage = CardButton(controls, "Salvage", "분해", new Rect(.245f, .04f, .15f, .077f), 26, Pearl);
-        salvage.onClick.AddListener(() => OpenGrowth(true));
-        Button upgrade = CardButton(controls, "Upgrade", "강화", new Rect(.405f, .04f, .15f, .077f), 26, Mint);
-        upgrade.onClick.AddListener(() => OpenGrowth(false));
-        Button fuse = CardButton(controls, "Fuse", "합성", new Rect(.565f, .04f, .15f, .077f), 26, Mint);
-        fuse.onClick.AddListener(OpenFusion);
-        _detailPlace = CardButton(controls, "Place", "배치하기", new Rect(.725f, .04f, .235f, .077f), 27, Lemon);
+        RectTransform back = JellyPanel("Close", controls, .04f, .895f, .155f, .97f, Pearl);
+        Image backIcon = Box("Icon", back, .12f, .11f, .88f, .89f).gameObject.AddComponent<Image>();
+        backIcon.sprite = AssetManager.Instance.LoadAsset<Sprite>("LobbyCardBack");
+        backIcon.preserveAspect = true;
+        backIcon.raycastTarget = false;
+        _detailClose = back.gameObject.AddComponent<Button>();
+        _detailClose.targetGraphic = back.GetComponent<Image>();
+        _detailClose.onClick.AddListener(BackFromDetail);
+        RectTransform lens = JellyPanel("InspectAttack", controls, .845f, .895f, .96f, .97f, Pearl);
+        RawImage lensIcon = Square(lens, .5f, .84f);
+        lensIcon.texture = _field.CardIcons;
+        lensIcon.uvRect = LobbyDefenseView.CardIconRegion(2);
+        _inspectAttack = lens.gameObject.AddComponent<Button>();
+        _inspectAttack.targetGraphic = lens.GetComponent<Image>();
+        _inspectAttack.onClick.AddListener(OpenAttackPreview);
+
+        _overview = Box("Overview", controls, 0, 0, 1, 1);
+        BuildDetailStats(_overview);
+        BuildGrowthButton("Salvage", "분해", 3, .035f).onClick.AddListener(() => OpenGrowth(true));
+        BuildGrowthButton("Upgrade", "강화", 4, .35f).onClick.AddListener(() => OpenGrowth(false));
+        BuildGrowthButton("Fuse", "합성", 5, .665f).onClick.AddListener(OpenFusion);
+        _detailPlace = CardButton(_overview, "Place", "배치하기", new Rect(.035f, .022f, .93f, .075f), 36, Lemon);
         _detailPlaceText = _detailPlace.GetComponentInChildren<TMP_Text>();
         _detailPlace.onClick.AddListener(ChangeCardPlacement);
-        BuildGrowthOverlay(overlay);
-        BuildFusionOverlay(overlay);
+
+        _attackPreview = Box("AttackPreview", controls, 0, 0, 1, 1);
+        BuildCombatDetails(_attackPreview);
+        _detailTags = Box("DetailTags", _attackPreview, .05f, .135f, .95f, .181f);
+        Button previewBack = CardButton(_attackPreview, "PreviewBack", "카드 상세로", new Rect(.035f, .025f, .445f, .081f), 30, Pearl);
+        previewBack.onClick.AddListener(CloseAttackPreview);
+        Button replay = CardButton(_attackPreview, "ReplayAttack", "다시 재생", new Rect(.50f, .025f, .465f, .081f), 30, Lemon);
+        replay.onClick.AddListener(PlayPreviewAttack);
+        _attackPreview.gameObject.SetActive(false);
+        BuildGrowthOverlay(_detailSafeArea);
+        BuildFusionOverlay(_detailSafeArea);
         _detailPanel.SetActive(false);
+    }
+
+    /// <summary>숲 프레임의 배경 위에 전신 초상을 놓고 이름과 등급은 그 아래 명판에 둔다.</summary>
+    private void BuildDetailHero()
+    {
+        RectTransform frame = JellyPanel("Hero", _detailBounds, .019f, .478f, .981f, .989f, Mint);
+        RawImage forest = Box("Forest", frame, .012f, .16f, .988f, .985f).gameObject.AddComponent<RawImage>();
+        forest.texture = _cardFrame;
+        forest.uvRect = new Rect(.043f, .41f, .914f, .55f);
+        forest.raycastTarget = false;
+        _detailPortrait = Box("Character", frame, 0f, 0f, 1f, 1f).gameObject.AddComponent<LobbyCardPortrait>();
+        RectTransform plate = JellyPanel("Nameplate", frame, .012f, .014f, .988f, .162f, Lagoon);
+        _detailName = Label(plate, "", .043f, .13f, .455f, .88f, 42);
+        _detailName.alignment = TextAlignmentOptions.Left;
+        _detailName.fontStyle = FontStyles.Bold;
+        _detailName.color = Pearl;
+        RectTransform stars = Box("GradeStars", plate, .465f, .17f, .619f, .83f);
+        for (int i = 0; i < _detailStars.Length; i++)
+        {
+            RawImage star = Square(Box("Star", stars, i / 3f, 0f, (i + 1) / 3f, 1f), .5f, .95f);
+            star.texture = _field.CardIcons;
+            _detailStars[i] = star;
+        }
+        _detailGrade = Label(plate, "", .625f, .15f, .76f, .85f, 26);
+        _detailGrade.alignment = TextAlignmentOptions.Left;
+        _detailGrade.color = Pearl;
+        RectTransform status = JellyPanel("PlacementStatus", plate, .77f, .18f, .97f, .82f, Mint);
+        _detailStatus = Label(status, "", .04f, .07f, .96f, .93f, 23);
+    }
+
+    /// <summary><paramref name="parent"/>의 가로 여섯 칸 아틀라스에서 <paramref name="index"/>번 그림을 정사각형으로 배치한다.</summary>
+    private void DetailIcon(RectTransform parent, int index)
+    {
+        RawImage icon = Square(parent, .5f, .95f);
+        icon.texture = _detailIcons;
+        icon.uvRect = new Rect(index / 6f, 0f, 1f / 6f, 1f);
+        icon.enabled = _detailIcons != null;
+    }
+
+    /// <summary><paramref name="left"/> 위치에 <paramref name="name"/> 버튼을 만들고 <paramref name="icon"/> 그림과 <paramref name="caption"/>을 배치한다.</summary>
+    private Button BuildGrowthButton(string name, string caption, int icon, float left)
+    {
+        RectTransform tile = JellyPanel(name, _overview, left, .111f, left + .30f, .184f, Mint);
+        DetailIcon(Box("Icon", tile, .045f, .10f, .475f, .90f), icon);
+        Label(tile, caption, .49f, .09f, .93f, .91f, 28).fontStyle = FontStyles.Bold;
+        Button button = tile.gameObject.AddComponent<Button>();
+        button.targetGraphic = tile.GetComponent<Image>();
+        return button;
+    }
+
+    /// <summary>돋보기로 전환하면 같은 캐릭터의 공격 동작과 해당 장의 사거리 격자를 함께 표시한다.</summary>
+    private void OpenAttackPreview()
+    {
+        BindCombatDetails(_detailCard);
+        BindDetailTags(_detailCard);
+        SetAttackPreviewVisible(true);
+        _detailClose.Select();
+        PlayPreviewAttack();
+    }
+
+    /// <summary>현재 유닛의 공격을 처음부터 보여 주고 다음 시연 시각을 예약한다.</summary>
+    private void PlayPreviewAttack()
+    {
+        _detailPortrait.PlayAttack();
+        _nextPreviewAttack = Time.unscaledTime + Mathf.Max(1.5f, _detailCard.Unit.AttackIntervalSeconds);
+    }
+
+    /// <summary>공격 시연을 닫고 이전에 펼쳤던 능력치와 돋보기 입력을 복원한다.</summary>
+    private void CloseAttackPreview()
+    {
+        SetAttackPreviewVisible(false);
+        _inspectAttack.Select();
+    }
+
+    /// <summary><paramref name="visible"/>에 따라 같은 크기의 전신 초상을 공격 때만 위로 옮겨 발과 장비가 명판 위에 보이게 한다.</summary>
+    private void SetAttackPreviewVisible(bool visible)
+    {
+        RectTransform portrait = (RectTransform)_detailPortrait.transform;
+        float bottom = visible ? .275f : .185f;
+        float left = (1f - DetailPortraitWidth) * .5f;
+        portrait.anchorMin = new Vector2(left, bottom);
+        portrait.anchorMax = new Vector2(1f - left, bottom + DetailPortraitHeight);
+        _overview.gameObject.SetActive(!visible);
+        _inspectAttack.gameObject.SetActive(!visible);
+        _attackPreview.gameObject.SetActive(visible);
+    }
+
+    /// <summary>공격 시연에서는 상세로, 기본 상세에서는 보유 목록으로 돌아간다.</summary>
+    private void BackFromDetail()
+    {
+        if (_attackPreview.gameObject.activeSelf)
+        {
+            CloseAttackPreview();
+            return;
+        }
+        CloseCardDetail(false);
     }
 
     /// <summary><paramref name="parent"/>의 카드 상세 위에 합성 재료 선택, 결과 비교와 확정 버튼을 배치한다.</summary>
@@ -1127,44 +1240,82 @@ internal sealed partial class LobbyNavigation
         RefreshGrowthPreview();
     }
 
-    /// <summary><paramref name="controls"/>에 등급과 보너스 합계를 안내하고 그 아래 세 능력치의 산출 표를 구성한다.</summary>
+    /// <summary><paramref name="controls"/>에 공격력·방어력·체력의 아이콘과 합계를 세로 목록으로 구성한다.</summary>
     private void BuildDetailStats(RectTransform controls)
     {
-        RectTransform panel = JellyPanel("CardStats", controls, .07f, .30f, .93f, .495f, Pearl);
-        RectTransform ribbon = JellyPanel("GradeSummary", panel, .024f, .679f, .976f, .975f, Lagoon);
-        _detailGrade = Label(ribbon, "", .044f, .45f, .955f, .92f, 34);
-        _detailGrade.alignment = TextAlignmentOptions.Left;
-        _detailGrade.fontStyle = FontStyles.Bold;
-        _detailGrade.color = Pearl;
-        _detailGradeBand = Label(ribbon, "", .044f, .07f, .955f, .45f, 24);
-        _detailGradeBand.alignment = TextAlignmentOptions.Left;
-        _detailGradeBand.color = Mint;
-        JellyPanel("Totals", panel, .755f, .045f, .958f, .652f, Mint);
-        Label(panel, "능력치", .04f, .526f, .22f, .654f, 23);
-        Label(panel, "기본", .22f, .526f, .35f, .654f, 23);
-        Label(panel, "뽑기", .35f, .526f, .48f, .654f, 23);
-        Label(panel, "강화", .48f, .526f, .61f, .654f, 23);
-        Label(panel, "남은 성장", .61f, .526f, .75f, .654f, 21);
-        Label(panel, "합계", .755f, .526f, .958f, .654f, 23).fontStyle = FontStyles.Bold;
-        _attackRow = BuildStatRow(panel, "공격력", .37f);
-        _defenseRow = BuildStatRow(panel, "방어력", .211f);
-        _healthRow = BuildStatRow(panel, "체력", .052f);
+        RectTransform panel = Box("CardStats", controls, .035f, .198f, .965f, .465f);
+        for (int i = 0; i < _detailRows.Length; i++)
+        {
+            LobbyCard.Stat stat = (LobbyCard.Stat)i;
+            DetailStatRow row = new DetailStatRow();
+            row.Rect = JellyPanel(stat.ToString(), panel, 0, 0, 1, 1, Pearl);
+            row.Summary = Box("Summary", row.Rect, 0, 0, 1, 1);
+            DetailIcon(Box("Icon", row.Summary, .026f, .12f, .15f, .88f), i);
+            TMP_Text name = Label(row.Summary, StatNames[i], .175f, .09f, .54f, .91f, 33);
+            name.fontStyle = FontStyles.Bold;
+            name.alignment = TextAlignmentOptions.Left;
+            row.Total = Label(row.Summary, "", .57f, .08f, .854f, .92f, 41);
+            row.Total.alignment = TextAlignmentOptions.Right;
+            row.Total.fontStyle = FontStyles.Bold;
+            row.Chevron = Label(row.Summary, "", .88f, .09f, .965f, .91f, 33);
+            row.Chevron.color = Lagoon;
+            row.Breakdown = Label(row.Rect, "", .064f, .035f, .955f, .59f, 23);
+            row.Breakdown.name = "Breakdown";
+            row.Breakdown.alignment = TextAlignmentOptions.Left;
+            row.Breakdown.color = Lagoon;
+            Button toggle = row.Rect.gameObject.AddComponent<Button>();
+            toggle.targetGraphic = row.Rect.GetComponent<Image>();
+            toggle.onClick.AddListener(() => ToggleDetailStat(stat));
+            _detailRows[i] = row;
+        }
+        LayoutStatRows();
     }
 
-    /// <summary><paramref name="controls"/>에 공격 또는 발동 범위 격자와 실제 전투 동작 설명을 구성한다.</summary>
+    /// <summary><paramref name="stat"/>의 산출 내역만 펼치고 같은 행을 다시 누르면 접는다.</summary>
+    private void ToggleDetailStat(LobbyCard.Stat stat)
+    {
+        _expandedStat = _expandedStat == (int)stat ? -1 : (int)stat;
+        LayoutStatRows();
+    }
+
+    /// <summary>펼친 행에 설명 공간을 할당하고 선택한 줄을 제외한 나머지는 합계만 표시한다.</summary>
+    private void LayoutStatRows()
+    {
+        float top = 1f;
+        for (int i = 0; i < _detailRows.Length; i++)
+        {
+            DetailStatRow row = _detailRows[i];
+            bool expanded = i == _expandedStat;
+            float height = .32f;
+            if (_expandedStat >= 0)
+            {
+                height = expanded ? .504f : .228f;
+            }
+            row.Rect.anchorMin = new Vector2(0f, top - height);
+            row.Rect.anchorMax = new Vector2(1f, top);
+            row.Summary.anchorMin = new Vector2(0f, expanded ? .594f : 0f);
+            row.Breakdown.gameObject.SetActive(expanded);
+            row.Chevron.text = expanded ? "−" : "›";
+            top -= height + .02f;
+        }
+    }
+
+    /// <summary><paramref name="controls"/>에 캐릭터와 동시에 볼 수 있는 공격·발동 범위와 색상 범례를 놓는다.</summary>
     private void BuildCombatDetails(RectTransform controls)
     {
-        RectTransform panel = JellyPanel("CombatDetails", controls, .07f, .13f, .93f, .293f, Pearl);
-        RectTransform bounds = Box("GridBounds", panel, .034f, .09f, .30f, .91f);
+        RectTransform panel = JellyPanel("CombatDetails", controls, .035f, .20f, .965f, .465f, Pearl);
+        RectTransform bounds = Box("GridBounds", panel, .03f, .14f, .446f, .91f);
         _rangeGrid = Box("RangeGrid", bounds, 0, 0, 1, 1);
         AspectRatioFitter aspect = _rangeGrid.gameObject.AddComponent<AspectRatioFitter>();
         aspect.aspectRatio = 1f;
         aspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
-        _combatTitle = Label(panel, "", .33f, .58f, .967f, .91f, 27);
+        _combatTitle = Label(panel, "", .48f, .63f, .968f, .88f, 31);
         _combatTitle.alignment = TextAlignmentOptions.Left;
         _combatTitle.fontStyle = FontStyles.Bold;
-        _combatDescription = Label(panel, "", .33f, .09f, .967f, .58f, 24);
+        _combatDescription = Label(panel, "", .48f, .29f, .968f, .62f, 23);
         _combatDescription.alignment = TextAlignmentOptions.Left;
+        TMP_Text legend = Label(panel, "노랑 · 배치 칸", .48f, .085f, .965f, .24f, 21);
+        legend.alignment = TextAlignmentOptions.Left;
     }
 
     /// <summary><paramref name="card"/>의 사격·접촉·트랩 발동 조건과 해당 장의 효과를 표시한다.</summary>
@@ -1239,20 +1390,16 @@ internal sealed partial class LobbyNavigation
         }
     }
 
-    /// <summary><paramref name="panel"/> 안에서 <paramref name="bottom"/> 높이에 <paramref name="name"/> 행을 만들고 값의 표시 위치를 반환한다.</summary>
-    private DetailStatRow BuildStatRow(RectTransform panel, string name, float bottom)
+    /// <summary><paramref name="stat"/> 행에 <paramref name="baseValue"/>와 <paramref name="bonus"/>, 강화 및 실제 전투 합계를 표시한다.</summary>
+    private void BindDetailStat(LobbyCard.Stat stat, int baseValue, int bonus)
     {
-        RectTransform row = Box(name, panel, 0f, bottom, 1f, bottom + .15f);
-        Label(row, name, .04f, 0f, .22f, 1f, 28);
-        DetailStatRow values = new DetailStatRow();
-        values.Base = Label(row, "", .22f, 0f, .35f, 1f, 28);
-        values.Bonus = Label(row, "", .35f, 0f, .48f, 1f, 28);
-        values.Growth = Label(row, "", .48f, 0f, .61f, 1f, 28);
-        values.Remaining = Label(row, "", .61f, 0f, .75f, 1f, 28);
-        values.Bonus.color = Lagoon;
-        values.Total = Label(row, "", .755f, 0f, .958f, 1f, 30);
-        values.Total.fontStyle = FontStyles.Bold;
-        return values;
+        DetailStatRow row = _detailRows[(int)stat];
+        int growth = _detailCard.GrowthPoints(stat);
+        int total = _detailCard.TotalStat(stat);
+        int remaining = Mathf.Max(0, _detailCard.GrowthLimit - growth);
+        row.Total.text = total.ToString();
+        row.Breakdown.text = $"기본 {baseValue}  +  뽑기 {bonus}  +  강화 {growth}  =  합계 {total}\n" +
+            $"{_detailCard.Grade} ({_detailCard.GradeBand})   ·   뽑기 합계 +{_detailCard.BonusTotal}   ·   남은 성장 {remaining}";
     }
 
     /// <summary>목록의 <paramref name="slot"/>을 누른 자리에서 같은 보유 카드의 상세 팝업을 확대한다.</summary>
@@ -1271,6 +1418,9 @@ internal sealed partial class LobbyNavigation
         inventory.blocksRaycasts = false;
         _tabInput.interactable = false;
         _detailPanel.SetActive(true);
+        SetAttackPreviewVisible(false);
+        _expandedStat = -1;
+        LayoutStatRows();
         BindDetailState();
         _detailProgress = 0f;
         _detailClosing = false;
@@ -1290,6 +1440,10 @@ internal sealed partial class LobbyNavigation
         if (_detailCard.Cell != _detailCell || _detailPlace.interactable != canChangePlacement)
         {
             BindDetailState();
+        }
+        if (_attackPreview.gameObject.activeSelf && !_detailClosing && Time.unscaledTime >= _nextPreviewAttack)
+        {
+            PlayPreviewAttack();
         }
         if (_fusionOverlay.gameObject.activeSelf && !_fusionComplete)
         {
@@ -1326,19 +1480,19 @@ internal sealed partial class LobbyNavigation
         }
         _detailControls.interactable = true;
         _detailClose.Select();
-        _detailArt.Portrait.PlaySpecial();
+        _detailPortrait.PlaySpecial();
     }
 
     /// <summary><paramref name="amount"/>에 맞춰 목록 카드의 화면상 중심과 너비에서 상세 크기까지 보간한다.</summary>
     private void ApplyDetailZoom(float amount)
     {
-        RectTransform overlay = _detailShade.rectTransform;
+        RectTransform overlay = _detailSafeArea;
         RectTransform source = _inspectedSlot.Rect;
         Vector2 sourceCenter = overlay.InverseTransformPoint(source.TransformPoint(source.rect.center));
         Vector2 centerAnchor = (_detailBounds.anchorMin + _detailBounds.anchorMax) * .5f;
         Vector2 endCenter = overlay.rect.min + Vector2.Scale(overlay.rect.size, centerAnchor);
         float sourceWidth = overlay.InverseTransformVector(source.TransformVector(Vector3.right * source.rect.width)).magnitude;
-        float endWidth = Mathf.Min(_detailBounds.rect.width, _detailBounds.rect.height * CardAspect);
+        float endWidth = _detailBounds.rect.width;
         float scale = endWidth > 0f ? sourceWidth / endWidth : 1f;
         _detailBounds.anchoredPosition = Vector2.Lerp(sourceCenter - endCenter, Vector2.zero, amount);
         _detailBounds.localScale = Vector3.one * Mathf.Lerp(scale, 1f, amount);
@@ -1350,20 +1504,21 @@ internal sealed partial class LobbyNavigation
     private void BindDetailState()
     {
         _detailCell = _detailCard.Cell;
-        BindOwnedArt(_detailArt, _detailCard);
-        BindDetailTags(_detailCard);
-        BindCombatDetails(_detailCard);
         LobbyUnit unit = _detailCard.Unit;
-        _detailGrade.text = $"{_detailCard.Grade}   ·   보너스 합계 +{_detailCard.BonusTotal}";
-        _detailGradeBand.text = $"등급 기준 {_detailCard.GradeBand}";
-        if (unit.Role == LobbyDefenseBoard.Piece.Archer)
+        _detailPortrait.Bind(unit, _field);
+        _detailName.text = unit.Name;
+        _detailGrade.text = _detailCard.Grade;
+        _detailGrade.color = _detailCard.HasGoldStars ? Lemon : Pearl;
+        BindGradeStars(_detailStars, _detailCard);
+        _detailStatus.text = _detailCell < 0 ? "미배치" : "배치 중";
+        if (_attackPreview.gameObject.activeSelf)
         {
-            _detailGradeBand.text += $"   ·   사거리 {unit.AttackRange}칸";
+            BindCombatDetails(_detailCard);
+            BindDetailTags(_detailCard);
         }
-        int limit = _detailCard.GrowthLimit;
-        _attackRow.Bind(unit.BaseAttack, _detailCard.Attack, _detailCard.AttackGrowth, _detailCard.TotalAttack, limit);
-        _defenseRow.Bind(unit.BaseDefense, _detailCard.Defense, _detailCard.DefenseGrowth, _detailCard.TotalDefense, limit);
-        _healthRow.Bind(unit.BaseHealth, _detailCard.Health, _detailCard.HealthGrowth, _detailCard.TotalHealth, limit);
+        BindDetailStat(LobbyCard.Stat.Attack, unit.BaseAttack, _detailCard.Attack);
+        BindDetailStat(LobbyCard.Stat.Defense, unit.BaseDefense, _detailCard.Defense);
+        BindDetailStat(LobbyCard.Stat.Health, unit.BaseHealth, _detailCard.Health);
         _detailPlace.interactable = _detailCell < 0 || _field.Board.Finished;
         _detailPlaceText.text = "배치하기";
         if (_detailCell >= 0)

@@ -159,6 +159,7 @@ internal sealed partial class LobbyNavigation : MonoBehaviour
         BuildPlacementInventory();
         BuildResourceBar();
         BuildCardDetail();
+        LayoutResourceBar();
     }
 
     /// <summary>모든 탭 위에 독립된 재화 캡슐 세 개를 표시하고 입력은 아래 화면에 전달한다.</summary>
@@ -179,7 +180,6 @@ internal sealed partial class LobbyNavigation : MonoBehaviour
         _returnRewardText.color = Lemon;
         _returnRewardText.fontStyle = FontStyles.Bold;
         _returnReward.gameObject.SetActive(false);
-        LayoutResourceBar();
         RefreshResources();
     }
 
@@ -283,6 +283,8 @@ internal sealed partial class LobbyNavigation : MonoBehaviour
         _resourceScreenSize = screen;
         _resourceSafeArea = safe;
         _resourceCanvasSize = canvas;
+        _detailSafeArea.anchorMin = new Vector2(safe.xMin / screen.x, safe.yMin / screen.y);
+        _detailSafeArea.anchorMax = new Vector2(safe.xMax / screen.x, safe.yMax / screen.y);
 
         float safeWidth = canvas.x * safe.width / screen.x;
         float safeHeight = canvas.y * safe.height / screen.y;
