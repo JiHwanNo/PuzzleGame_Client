@@ -6,6 +6,8 @@
 
 ## 게임 플로우
 
+타이틀 첫 프레임, 폴더블 해상도별 원화 표시, 로비·퍼즐 전환의 검증 결과는 [타이틀에서 첫 로비까지](CHANGELOG.md#2026-12-05--타이틀에서-첫-로비까지)에 기록했다.
+
 | 기능 | 상태 | 코드에서 확인할 수 있는 범위 |
 |---|---|---|
 | 타이틀·로딩·로비 전환 | 구현 | 타이틀 로고가 나타난 뒤 로딩마다 내장 원화 한 장을 뽑고, 화면이 바뀌면 같은 텍스처의 표시 범위를 조정한다. 하단 게이지 아래에 작업을 표시하고 첫 로비에서는 카탈로그와 카드·비용 XML을 확인한다. 읽기 실패 시 같은 화면에서 다시 시도한다. [TitleMain](../Assets/02_Scripts/Title/TitleMain.cs) · [LoadingScreen](../Assets/02_Scripts/Title/LoadingScreen.cs) · [Main](../Assets/02_Scripts/Manager/Main.cs) |
