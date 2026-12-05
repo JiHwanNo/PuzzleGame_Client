@@ -8,7 +8,7 @@
 
 | 기능 | 상태 | 코드에서 확인할 수 있는 범위 |
 |---|---|---|
-| 타이틀·로딩·로비 전환 | 구현 | 타이틀은 기존 텍스트 로고와 배경을 연출한다. 로딩 화면에서 카탈로그 갱신을 확인하고 카드·비용 XML을 검증한 뒤 로비를 연다. 읽기 실패 시 같은 화면에서 다시 시도한다. [TitleMain](../Assets/02_Scripts/Title/TitleMain.cs) · [Main](../Assets/02_Scripts/Manager/Main.cs) |
+| 타이틀·로딩·로비 전환 | 구현 | 타이틀 로고가 나타난 뒤 로딩마다 내장 원화 한 장을 뽑고, 화면이 바뀌면 같은 텍스처의 표시 범위를 조정한다. 하단 게이지 아래에 작업을 표시하고 첫 로비에서는 카탈로그와 카드·비용 XML을 확인한다. 읽기 실패 시 같은 화면에서 다시 시도한다. [TitleMain](../Assets/02_Scripts/Title/TitleMain.cs) · [LoadingScreen](../Assets/02_Scripts/Title/LoadingScreen.cs) · [Main](../Assets/02_Scripts/Manager/Main.cs) |
 | 실행 환경과 로비 진입 준비 | 부분 구현 | 공용 씬이 실행 플랫폼·앱 버전·빌드 종류를 보관한다. 서버·CDN 주소와 일정 수신, 로딩 중 계정 확인·콘텐츠 다운로드·운영 제한 확인은 후속 작업이다. 기존 계정 조회는 로비 상단 바에서 시작한다. [게임 플로우 사양서](GAME-FLOW.md) · [서버 연동](SERVER.md) · [씬과 리소스](SCENE.md) |
 
 ## 로비

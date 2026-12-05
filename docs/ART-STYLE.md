@@ -24,11 +24,11 @@ ZIP과 색인은 문서 정리 당시의 스냅샷이다. 새 원화를 제작�
 
 ## 화면별 UI 기준
 
-타이틀·로비·게임·공용 팝업 Canvas의 기준 해상도는 세로 **800 × 1422**다. Canvas Scaler는 `Scale With Screen Size`이며 너비에 맞춘다. 아래 글자 크기는 해당 씬이나 프리팹의 TMP 설정값이다. 화면별 플레이 규칙의 원문은 [게임 사양서](SPEC.md)에서 확인한다.
+타이틀·로비·게임·공용 팝업 Canvas의 기준 해상도는 세로 **800 × 1422**다. Canvas Scaler는 `Scale With Screen Size`이며 너비에 맞춘다. 로딩 캔버스는 너비·높이 매치 값을 0.3으로 두어 가로 화면에서도 하단 안내가 캐릭터를 가리지 않도록 한다. 아래 글자 크기는 해당 씬이나 프리팹의 TMP 설정값이다. 화면별 플레이 규칙의 원문은 [게임 사양서](SPEC.md)에서 확인한다.
 
 | 작업할 화면 | 색과 글자 위계 | 기준 리소스 |
 |---|---|---|
-| 타이틀·로딩 | 첫 프레임은 로고가 보이지 않는 검정 화면이다. 배경이 짙은 초록색(`#1A5C2D`)으로 밝아지는 동안 중앙의 크림색·연두색 72pt 영문 로고가 넓은 자간에서 제자리로 모인다. 로딩 화면은 청록 바탕에 민트색 마름모와 ‘불러오는 중…’을 표시한다. 두 화면은 Unity 기본 스프라이트와 빌드 내장 글꼴을 쓴다. | [TitleScene](../Assets/01_Scenes/TitleScene.unity) · [LoadingScene](../Assets/01_Scenes/LoadingScene.unity) |
+| 타이틀·로딩 | 타이틀은 검정에서 짙은 초록색(`#1A5C2D`)으로 밝아지고 중앙의 크림색·연두색 72pt 영문 로고가 넓은 자간에서 제자리로 모인다. 로딩은 장면마다 3072×3072 원화 한 장을 사용한다. 토끼·새싹거북·병아리를 중앙에 모아 긴 화면까지 얼굴이 보이도록 하고, 하단의 어두운 받침에 연두색 게이지와 한글 안내를 겹친다. | [TitleScene](../Assets/01_Scenes/TitleScene.unity) · [LoadingScene](../Assets/01_Scenes/LoadingScene.unity) · [빌드 내장 원화](../Assets/Resources/Texture/Loading) |
 | 로비 | 하단 탭은 청록 바탕과 크림색 글자, 선택한 탭은 민트 받침과 짙은 글자를 쓴다. 전장 아래에는 레몬색 플레이 버튼과 방패 배치 버튼을 나란히 놓고 상점·인벤토리·옵션에서는 연한 민트 바탕으로 전환한다. | [LobbyScene](../Assets/01_Scenes/LobbyScene.unity) · [다섯 탭 아이콘](../Assets/04_Resources/Images/LobbyNavigation.png) |
 | 준비 팝업 | 버터색 패널 안에서 진청록 제목(52), 안내(29), 민트 라이프 배지(26)를 읽는다. START는 하늘색, 닫기는 산호색이다. | [PopupReady](../Assets/Resources/Prefab/UI/Popup/PopupReady.prefab) · [한글 TMP 폰트](../Assets/Resources/Font/font_Ko.asset) |
 | 인게임 HUD·결과 | 청록 바탕에 남은 시간은 민트, 점수는 레몬 배지로 구분한다. 결과 카드도 민트색이며 재도전은 노랑, 로비 복귀는 하늘색이다. | [GameScene](../Assets/01_Scenes/GameScene.unity) · [피벗 게이지](../Assets/02_Scripts/Battle/Pivot/PivotGaugeView.cs) |

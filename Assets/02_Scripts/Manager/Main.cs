@@ -319,11 +319,7 @@ public class Main : MonoBehaviour
         StartCoroutine(CoMoveScene(preScene, nextScene));
     }
 
-    /// <summary>
-    /// 이전 씬을 언로드 완료한 후 다음 씬을 로드하는 코루틴
-    /// </summary>
-    /// <param name="pre">언로드할 이전 씬</param>
-    /// <param name="next">로드할 다음 씬</param>
+    /// <summary>이전 씬 <paramref name="pre"/>를 정리하고 다음 씬 <paramref name="next"/>가 활성화될 때까지 작업과 진행률을 표시한다.</summary>
     private IEnumerator CoMoveScene(SceneEnum pre, SceneEnum next)
     {
 
@@ -336,6 +332,10 @@ public class Main : MonoBehaviour
         // 1. 로딩 씬 로드
         AsyncOperation loadingOp = SceneManager.LoadSceneAsync(SceneEnum.LoadingScene.ToString(), LoadSceneMode.Additive);
         yield return loadingOp;
+        LoadingScreen loading = FindFirstObjectByType<LoadingScreen>();
+        bool prepareLobby = next == SceneEnum.LobbyScene && !_lobbyDataReady;
+        // 이전 씬 정리와 목적 씬 로드를 한 단계씩, 첫 로비의 카탈로그와 XML 두 개를 각각 한 단계로 센다.
+        int totalSteps = prepareLobby ? 5 : 2;
 
         // 2. 이전 씬과 풀의 인스턴스를 정리한 뒤 원본 에셋을 해제합니다.
         if (pre != SceneEnum.None)
@@ -345,25 +345,34 @@ public class Main : MonoBehaviour
         }
         PoolManager.ClearIfCreated();
         AssetManager.Instance.ReleaseAll();
+        loading.SetProgress(1f / totalSteps);
 
-        if (next == SceneEnum.LobbyScene && !_lobbyDataReady)
+        if (prepareLobby)
         {
-            TMP_Text caption = GameObject.Find("LoadingCanvas/LoadingCaption").GetComponent<TMP_Text>();
-            yield return EnsureLobbyData(caption);
+            yield return EnsureLobbyData(loading.Caption, completed => loading.SetProgress((1f + completed) / totalSteps));
         }
 
         // 3. 다음 씬 비동기 로드 (활성화 대기)
+        string destination = GetSceneLabel(next);
+        loading.Caption.text = destination + " 화면을 불러오는 중…";
         AsyncOperation nextOp = SceneManager.LoadSceneAsync(next.ToString(), LoadSceneMode.Additive);
         nextOp.allowSceneActivation = false;
 
         while (nextOp.progress < 0.9f)
         {
+            loading.SetProgress((totalSteps - 1 + nextOp.progress) / totalSteps);
             yield return null;
         }
 
         // 4. 다음 씬 활성화
+        loading.SetProgress((totalSteps - 1 + 0.9f) / totalSteps);
+        loading.Caption.text = destination + " 화면을 여는 중…";
         nextOp.allowSceneActivation = true;
         yield return nextOp;
+        loading.SetProgress(1f);
+        loading.Caption.text = destination + " 준비 완료";
+        // 로딩 캔버스가 마지막 게이지와 안내를 한 프레임 그린 뒤 닫는다.
+        yield return null;
 
         // 5. 로딩 씬 언로드
         AsyncOperation unloadLoadingOp = SceneManager.UnloadSceneAsync(SceneEnum.LoadingScene.ToString());
@@ -373,8 +382,21 @@ public class Main : MonoBehaviour
         _isMovingScene = false;
     }
 
-    /// <summary>첫 로비가 열리기 전에 카탈로그와 두 XML을 확인하고 실패 단계와 재시도를 <paramref name="status"/>에 표시한다.</summary>
-    internal IEnumerator EnsureLobbyData(TMP_Text status)
+    /// <summary>목적 씬 <paramref name="scene"/>에 맞는 안내 이름을 반환한다.</summary>
+    private static string GetSceneLabel(SceneEnum scene)
+    {
+        switch (scene)
+        {
+            case SceneEnum.LobbyScene: return "로비";
+            case SceneEnum.GameScene: return "퍼즐";
+            case SceneEnum.TitleScene: return "타이틀";
+            case SceneEnum.ToolScene: return "스테이지 편집";
+            default: return "다음";
+        }
+    }
+
+    /// <summary>카탈로그와 XML 확인 상태를 <paramref name="status"/>에 표시하고 완료한 단계 수를 <paramref name="onProgress"/>에 전달한다.</summary>
+    internal IEnumerator EnsureLobbyData(TMP_Text status, System.Action<int> onProgress = null)
     {
         while (!_lobbyDataReady)
         {
@@ -387,7 +409,11 @@ public class Main : MonoBehaviour
                 yield return WaitForLobbyRetry(status, "업데이트를 확인하지 못했습니다.");
                 continue;
             }
-            status.text = "카드와 소비 비용을 불러오는 중…";
+            if (onProgress != null)
+            {
+                onProgress(1);
+            }
+            status.text = "소비 비용표를 불러오는 중…";
             string costXml = null;
             yield return assets.ReadStartupText(SpendingCosts.Address, text => costXml = text);
             if (!SpendingCosts.TryParse(costXml, out SpendingCosts costs, out string costError))
@@ -396,6 +422,11 @@ public class Main : MonoBehaviour
                 yield return WaitForLobbyRetry(status, "소비 비용표를 읽을 수 없습니다.");
                 continue;
             }
+            if (onProgress != null)
+            {
+                onProgress(2);
+            }
+            status.text = "카드 정보를 불러오는 중…";
             string cardXml = null;
             yield return assets.ReadStartupText(LobbyUnit.CatalogAddress, text => cardXml = text);
             if (!LobbyUnit.TryInitialize(cardXml, out string cardError))
@@ -408,7 +439,11 @@ public class Main : MonoBehaviour
             // 두 표가 모두 유효해진 같은 프레임에만 세션을 연다.
             costs.Apply();
             _lobbyDataReady = true;
-            status.text = "불러오는 중…";
+            if (onProgress != null)
+            {
+                onProgress(3);
+            }
+            status.text = "게임 데이터 준비 완료";
         }
     }
 
@@ -425,9 +460,11 @@ public class Main : MonoBehaviour
         control.layer = status.gameObject.layer;
         RectTransform rect = (RectTransform)control.transform;
         rect.SetParent(status.transform.parent, false);
-        rect.anchorMin = status.rectTransform.anchorMin;
-        rect.anchorMax = status.rectTransform.anchorMax;
-        rect.anchoredPosition = status.rectTransform.anchoredPosition + new Vector2(0f, -84f);
+        Vector2 center = (status.rectTransform.anchorMin + status.rectTransform.anchorMax) * 0.5f;
+        rect.anchorMin = center;
+        rect.anchorMax = center;
+        float retryOffset = status.GetComponentInParent<LoadingScreen>() != null ? 104f : -84f;
+        rect.anchoredPosition = status.rectTransform.anchoredPosition + new Vector2(0f, retryOffset);
         rect.sizeDelta = new Vector2(280f, 76f);
         Image surface = control.GetComponent<Image>();
         LagoonUI.Surface(surface, new Color32(22, 126, 133, 255));

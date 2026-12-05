@@ -10,6 +10,7 @@
 |---|---|---|
 | SharedScene 로드·빌드 환경 확인·씬 전환·앱 비활성 시간 기록·종료 정리 | [Main.cs](../Assets/02_Scripts/Manager/Main.cs) | `SceneEnum`, `AutoCreate`, `ReadBuildEnvironment`, `MoveScene`, `CoMoveScene`, `EnsureLobbyData`, `IsMovingScene`, `AwayClock.SetInactive`, `OnApplicationPause`, `OnApplicationFocus`, `OnApplicationQuit` |
 | 타이틀 첫 화면·텍스트 로고 연출·로딩 진입 | [TitleMain.cs](../Assets/02_Scripts/Title/TitleMain.cs) | `OnEnable`, `SetOpeningCameraColor`, `Start`, `OnDisable` |
+| 로딩마다 원화 한 장 로드·화면 비율에 맞춘 표시 범위 조정·안전 영역과 진행 표시 | [LoadingScreen.cs](../Assets/02_Scripts/Title/LoadingScreen.cs) | `Awake`, `UpdateLayout`, `SetProgress`, `Caption` |
 | 로비 튜토리얼·대전 진입 | [LobbyMain.cs](../Assets/02_Scripts/Lobby/LobbyMain.cs) | `OnClickPlay`, `PrepareBattle` |
 | 에셋 로딩 요청 공유·캐시·해제 | [AssetManager.cs](../Assets/02_Scripts/Manager/AssetManager.cs) | `RefreshCatalogs`, `ReadStartupText`, `LoadAsset`, `LoadAssetAsync`, `MarkPersistent`, `ReleaseAll` |
 | 오브젝트 풀 대여·반환·씬 전환 시 정리 | [PoolManager.cs](../Assets/02_Scripts/Manager/PoolManager.cs) | `Get`, `Release`, `ClearIfCreated`, `Clear` |
@@ -27,7 +28,7 @@
 |----|------|-------------|
 | SharedScene | 영구 상주 (매니저, 카메라, EventSystem) | Main.cs |
 | [TitleScene](../Assets/01_Scenes/TitleScene.unity) | 짙은 초록 바탕에 텍스트 로고를 표시하는 동안 실행 환경 확인 | TitleMain.cs |
-| [LoadingScene](../Assets/01_Scenes/LoadingScene.unity) | 청록 바탕에 내장 스프라이트와 ‘불러오는 중…’을 표시 | — |
+| [LoadingScene](../Assets/01_Scenes/LoadingScene.unity) | 내장 캐릭터 장면과 하단 게이지를 표시하고 바로 아래에서 현재 작업을 안내 | LoadingScreen.cs |
 | LobbyScene | 방어 전장·하단 탭을 구성하고 플레이 입력으로 퍼즐 진입 준비 | LobbyMain.cs |
 | GameScene | 인게임 퍼즐 플레이 | PuzzleGameController.cs, ReplayController.cs |
 
@@ -56,7 +57,7 @@ Main.MoveScene(preScene, nextScene)
   → DomainManager.CloseAll()  ← 모든 팝업/탭 닫기
     → LoadingScene Additive 로드
       → preScene 언로드 후 기존 풀 정리 및 비영구 에셋 해제
-        → nextScene 비동기 로드 (allowSceneActivation = false)
+        → 첫 로비라면 카탈로그·소비 비용표·카드 정보를 확인한 뒤 nextScene 비동기 로드
           → 90% 대기
             → nextScene 활성화
               → LoadingScene 언로드

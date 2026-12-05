@@ -86,6 +86,7 @@
 | UI 버튼 콜백 | [UIButton.cs](../Assets/02_Scripts/UI/UIButton.cs) | [UI.md](UI.md#콘텐츠와-c-매핑) |
 | 새 씬·씬 전환·상주 초기화 | [Main.cs](../Assets/02_Scripts/Manager/Main.cs) | [SCENE.md](SCENE.md#콘텐츠와-c-매핑) |
 | 타이틀 텍스트 연출·빌드 환경 확인·로딩 진입 | [TitleMain.cs](../Assets/02_Scripts/Title/TitleMain.cs) · [Main.cs](../Assets/02_Scripts/Manager/Main.cs) | [씬별 초기화 흐름](SCENE.md#titlescene) |
+| 로딩 배경 선택·화면 비율·진행 게이지와 단계 안내 | [LoadingScreen.cs](../Assets/02_Scripts/Title/LoadingScreen.cs) · [Main.cs](../Assets/02_Scripts/Manager/Main.cs) | [로딩 사양](GAME-FLOW.md#로딩) |
 | 에셋 로드·씬 전환 후 리소스 소실 | [AssetManager.cs](../Assets/02_Scripts/Manager/AssetManager.cs) | [SCENE.md](SCENE.md#콘텐츠와-c-매핑) |
 | 풀 생성·반환 | [PoolManager.cs](../Assets/02_Scripts/Manager/PoolManager.cs) | [SCENE.md](SCENE.md#콘텐츠와-c-매핑) |
 | 서버 API·네트워크 | [NetworkManager.cs](../Assets/02_Scripts/Manager/NetworkManager.cs) | [SERVER.md](SERVER.md#콘텐츠와-c-매핑) |
