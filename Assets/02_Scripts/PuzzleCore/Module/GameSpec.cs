@@ -30,6 +30,9 @@ namespace Puzzle.Core
         /// <summary> 이전 수치 규칙 리플레이에서만 실수 기반 계산을 복원합니다. </summary>
         [NonSerialized]
         public bool UseLegacyNumericRules;
+        /// <summary>수치 규칙 0·1의 대전 기록에서는 마지막 틱의 3매치·링크 득점을 생략한다.</summary>
+        [NonSerialized]
+        public bool UseLegacyFinalTickScoring;
         /// <summary>이전 링크 기록의 막힌 배치를 그대로 재생합니다.</summary>
         [NonSerialized]
         public bool UseLegacyLinkLayout;
@@ -53,6 +56,9 @@ namespace Puzzle.Core
         public BattleDefenseSnapshot PlayerDefense;
         /// <summary>상대 기록에서 복원한 방어선이다.</summary>
         public BattleDefenseSnapshot OpponentDefense;
+
+        /// <summary>현재 대전 규칙에서 마지막 틱에 확정된 매칭을 종료 전에 처리하는지 나타낸다.</summary>
+        internal bool ScoresFinalBattleTick => mode == GameMode.Battle && !UseLegacyFinalTickScoring;
 
         /// <summary> blockId → BlockData 빠른 조회용 캐시 (최초 GetBlock 호출 시 구축) </summary>
         [NonSerialized]

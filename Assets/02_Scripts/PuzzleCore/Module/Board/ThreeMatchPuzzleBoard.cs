@@ -353,6 +353,10 @@ namespace Puzzle.Core
 
             if (Objective != null && Objective.ShouldFinish())
             {
+                if (gameSpec.ScoresFinalBattleTick && State == BoardState.Matching)
+                {
+                    ProcessMatching();
+                }
                 State = BoardState.Finish;
                 return;
             }

@@ -1,6 +1,7 @@
 ﻿using Puzzle.Core;
 using System;
 using Battle.Pivot;
+using System.Collections;
 using System.Collections.Generic;
 using System.Text;
 using TMPro;
@@ -12,6 +13,8 @@ using UnityEngine.InputSystem;
 /// </summary>
 public class PuzzleGameController : MonoBehaviour
 {
+    private static readonly System.Random _roundSeeds = new System.Random();
+
     [Header("View References")]
     /// <summary> 화면에 보드를 그리는 뷰 객체 </summary>
     public PuzzleBoardView boardView;
@@ -70,6 +73,9 @@ public class PuzzleGameController : MonoBehaviour
 
     /// <summary> 보드가 정상적으로 초기화되었는지 여부 </summary>
     private bool _isInitialized = false;
+    private bool _discardCountdownDelta;
+    /// <summary>필수 보드 표시가 준비됐거나 시작 오류를 안내할 수 있으면 공통 로딩을 닫는다.</summary>
+    internal bool CanDismissLoadingScreen { get; private set; }
 
     /// <summary> 리플레이 저장이 이미 완료되었는지 여부 (중복 저장 방지) </summary>
     private bool _replaySaved = false;
@@ -89,10 +95,22 @@ public class PuzzleGameController : MonoBehaviour
     /// <summary> 점수 텍스트 갱신 빈도 제어용 (이전 표시된 점수 값) </summary>
     private int _lastDisplayedScore = -1;
 
-    /// <summary>
-    /// 게임 시작 시 스테이지 데이터를 로드하고 보드를 초기화합니다.
-    /// </summary>
+    /// <summary>게임 진입 시 스테이지를 준비하고 새 시드로 플레이어 보드를 초기화한다.</summary>
     private void Start()
+    {
+        try
+        {
+            PrepareRound();
+        }
+        catch (Exception exception)
+        {
+            Debug.LogException(exception);
+            ShowStartError("게임 준비에 실패했습니다. 다시 시도하거나 로비로 돌아가 주세요.");
+        }
+    }
+
+    /// <summary>두 보드의 논리 모델과 화면을 준비하고 카운트다운이 끝날 때까지 입력을 막는다.</summary>
+    private void PrepareRound()
     {
         GameSpec gameSpec = StageInjection.Instance.GetGameSpec();
 
@@ -105,6 +123,24 @@ public class PuzzleGameController : MonoBehaviour
                 return;
             }
             gameSpec = StageInjection.Instance.GetGameSpec();
+        }
+
+        _opponent = StageInjection.Instance.GetReplayData();
+        if (boardView == null || _timerText == null || _scoreText == null || _resultText == null || Camera.main == null)
+        {
+            ShowStartError("퍼즐 화면을 준비할 수 없습니다.");
+            return;
+        }
+        boardView.InputEnabled = false;
+        boardView.gameObject.SetActive(false);
+        if (_opponent != null)
+        {
+            if (replayController == null || replayController.replayBoardView == null)
+            {
+                ShowStartError("상대 퍼즐 화면을 준비할 수 없습니다.");
+                return;
+            }
+            replayController.replayBoardView.gameObject.SetActive(false);
         }
 
         // 게임 타입에 따라 적절한 보드 구현체 생성
@@ -126,8 +162,8 @@ public class PuzzleGameController : MonoBehaviour
 
         _mode = gameSpec.mode;
         _elapsedFrames = 0;
+        gameSpec.randomSeed = _roundSeeds.Next();
         _board.Initialize(gameSpec);
-        _opponent = StageInjection.Instance.GetReplayData();
 
         if (_mode == GameMode.Battle)
         {
@@ -160,13 +196,8 @@ public class PuzzleGameController : MonoBehaviour
             _pivotSession = new BattlePivotSession(_board, _mode, _pivotSettings);
         }
 
-        if (boardView != null)
-        {
-            boardView.DrawBoard(_board);
-        }
-
+        boardView.DrawBoard(_board);
         _mainCamera = Camera.main;
-        _isInitialized = true;
 
         _objectives = gameSpec.rule.objectives;
         _playHint = gameSpec.rule.puzzleType switch
@@ -175,11 +206,16 @@ public class PuzzleGameController : MonoBehaviour
             PuzzleType.TapMatch => "같은 색 블록이 2개 이상\n붙은 곳을 누르세요",
             _ => "이웃한 블록을 바꿔\n같은 색 3개를 한 줄로 맞추세요"
         };
-        if (_opponent != null && replayController != null)
+        if (_opponent != null)
         {
             GameSpec prepared = gameSpec.PlayerDefense != null ? gameSpec : null;
             replayController.Initialize(_opponent, prepared, _mode == GameMode.Battle);
-            if (_mode == GameMode.Battle && replayController.IsInitialized &&
+            if (!replayController.IsInitialized)
+            {
+                ShowStartError("상대 퍼즐 기록을 준비할 수 없습니다.");
+                return;
+            }
+            if (_mode == GameMode.Battle &&
                 gameSpec.PlayerDefense != null && gameSpec.OpponentDefense != null)
             {
                 _playerField = new BattleSummonField(gameSpec.PlayerDefense, replayController.Objective, _roundScoutStepFrames, _roundScoutHealth);
@@ -188,9 +224,102 @@ public class PuzzleGameController : MonoBehaviour
             StageInjection.Instance.SetReplayData(null); // 사용 후 초기화
         }
         BuildHudSurfaces();
-        UpdatePlayHint();
         UpdateTimerUI();
         UpdateScoreUI();
+        _resultText.gameObject.SetActive(false);
+        StartCoroutine(WaitForRoundStart());
+    }
+
+    /// <summary>양쪽 원화와 공통 로딩이 끝나면 입장을 확정하고 화면에 표시되는 3·2·1이 끝난 뒤 첫 틱을 허용한다.</summary>
+    private IEnumerator WaitForRoundStart()
+    {
+        yield return boardView.WaitForBoardArt();
+        if (boardView.PreparationError != null)
+        {
+            ShowStartError(boardView.PreparationError);
+            yield break;
+        }
+        if (_opponent != null)
+        {
+            PuzzleBoardView other = replayController.replayBoardView;
+            yield return other.WaitForBoardArt();
+            if (other.PreparationError != null)
+            {
+                ShowStartError(other.PreparationError);
+                yield break;
+            }
+            other.gameObject.SetActive(true);
+        }
+        boardView.gameObject.SetActive(true);
+        CanDismissLoadingScreen = true;
+        while (Main.Instance != null && (Main.Instance.IsMovingScene || Main.Instance.IsAppInactive))
+        {
+            yield return null;
+        }
+        if (!StageInjection.Instance.TryConfirmBattleEntry())
+        {
+            ShowStartError("라이프가 부족해 게임을 시작할 수 없습니다.");
+            yield break;
+        }
+        TMP_Text countdown = Instantiate(_resultText, _resultText.transform.parent, false);
+        countdown.name = "BattleStartCountdown";
+        RectTransform rect = countdown.rectTransform;
+        Vector2 center = new Vector2(0.5f, _playerField == null ? 0.5f : 0.3f);
+        rect.anchorMin = rect.anchorMax = center;
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = Vector2.zero;
+        rect.sizeDelta = new Vector2(158f, 148f);
+        countdown.alignment = TextAlignmentOptions.Center;
+        countdown.margin = Vector4.zero;
+        countdown.fontStyle = FontStyles.Bold;
+        countdown.enableAutoSizing = false;
+        countdown.fontSize = 94f;
+        countdown.color = Color.white;
+        countdown.raycastTarget = false;
+        GameObject plate = LagoonUI.Backplate(rect, "CountdownPlate", new Color32(12, 83, 92, 235), Vector2.zero).gameObject;
+        countdown.gameObject.SetActive(true);
+        for (int digit = 3; digit >= 1; digit--)
+        {
+            countdown.SetText("{0}", digit);
+            float remaining = 1f;
+            while (remaining > 0f)
+            {
+                yield return null;
+                if (!_discardCountdownDelta && (Main.Instance == null || !Main.Instance.IsAppInactive))
+                {
+                    remaining -= Time.unscaledDeltaTime;
+                }
+                _discardCountdownDelta = false;
+                if (_battleHud != null)
+                {
+                    _battleHud.RefreshLayout();
+                }
+            }
+        }
+        countdown.gameObject.SetActive(false);
+        plate.SetActive(false);
+        Destroy(countdown.gameObject);
+        Destroy(plate);
+        // 카운트 중 누르고 있던 손은 한 번 떼고 새로 누른 순간부터 입력으로 기록한다.
+        boardView.InputEnabled = !IsPointerHeld();
+        if (_mode == GameMode.Stage)
+        {
+            _resultText.gameObject.SetActive(true);
+        }
+        UpdatePlayHint();
+        _isInitialized = true;
+    }
+
+    /// <summary><paramref name="paused"/>가 바뀐 경계 프레임의 실제 경과 시간을 카운트에서 제외한다.</summary>
+    private void OnApplicationPause(bool paused) => _discardCountdownDelta = true;
+
+    /// <summary><paramref name="focused"/>가 바뀐 데스크톱 프레임에서 백그라운드 시간을 제외한다.</summary>
+    private void OnApplicationFocus(bool focused)
+    {
+        if (!Application.isMobilePlatform)
+        {
+            _discardCountdownDelta = true;
+        }
     }
 
     /// <summary>배틀에는 시간 게이지·중앙 전장·보드 위 피벗을 배치하고 개별 스테이지에는 목표 배지를 표시한다.</summary>
@@ -237,7 +366,12 @@ public class PuzzleGameController : MonoBehaviour
             _battleHud.RefreshLayout();
         }
         // 1. 마우스/터치를 누르고 있는 중인가?
-        if (_board.State != BoardState.Finish && IsPointerHeld())
+        bool allowPointer = boardView.InputEnabled;
+        if (!allowPointer && !IsPointerHeld())
+        {
+            boardView.InputEnabled = true;
+        }
+        if (allowPointer && _board.State != BoardState.Finish && IsPointerHeld())
         {
             // 뷰가 애니메이션 연출 중일 때는 어떠한 입력도 받지 않도록 차단합니다!
             if (boardView == null || !boardView.IsAnimating)
@@ -277,7 +411,7 @@ public class PuzzleGameController : MonoBehaviour
         }
 
         // 2. 마우스/터치를 뗐는가? -> 입력 종료 및 경로 초기화
-        if (_board.State != BoardState.Finish && IsPointerReleased())
+        if (allowPointer && _board.State != BoardState.Finish && IsPointerReleased())
         {
             _board.InputEnd();
             _lastHoveredPos = null; // 포인터를 떼면 초기화
@@ -305,7 +439,7 @@ public class PuzzleGameController : MonoBehaviour
             LobbyDefenseView.RecordPuzzleRound(_elapsedFrames);
             string summary = _mode == GameMode.Battle ? GetBattleResult() :
                 $"{(_board.Objective.IsAllObjectivesCleared() ? "스테이지 클리어" : "시간 종료")}\n최종 점수 {_board.Objective.CurrentScore}점";
-            if (!SaveReplay())
+            if (_mode == GameMode.Battle && !SaveReplay())
             {
                 summary += "\n리플레이를 저장하지 못했습니다";
             }
@@ -371,7 +505,7 @@ public class PuzzleGameController : MonoBehaviour
         return result;
     }
 
-    /// <summary> 같은 시드와 상대 기록으로 새 보드를 시작합니다. </summary>
+    /// <summary>같은 맵과 상대 기록으로 게임 씬에 다시 진입해 새 판을 시작한다.</summary>
     private void OnClickRetry()
     {
         if (Main.Instance.IsMovingScene)
@@ -392,6 +526,7 @@ public class PuzzleGameController : MonoBehaviour
     /// <param name="message">실패한 항목을 설명하는 메시지</param>
     private void ShowStartError(string message)
     {
+        CanDismissLoadingScreen = true;
         Debug.LogError($"[PuzzleGameController] {message}");
         ShowRoundResult(message);
     }
@@ -399,6 +534,10 @@ public class PuzzleGameController : MonoBehaviour
     /// <summary>플레이 안내와 배지를 함께 숨기고 <paramref name="message"/>와 재도전·복귀 버튼을 결과 카드에 표시합니다.</summary>
     private void ShowRoundResult(string message)
     {
+        if (replayController != null)
+        {
+            replayController.HideRoundPreview();
+        }
         if (_hud != null)
         {
             _hud.SetActive(false);
@@ -563,11 +702,13 @@ public class PuzzleGameController : MonoBehaviour
         return false;
     }
 
-    /// <summary>
-    /// 게임 종료 시 리플레이 데이터를 수집하여 로컬 JSON 파일로 저장합니다.
-    /// </summary>
+    /// <summary>완주한 대전의 입력과 실제 보드 시드를 해당 퍼즐의 최신 기록에 저장한다.</summary>
     private bool SaveReplay()
     {
+        if (_mode != GameMode.Battle || _board.State != BoardState.Finish)
+        {
+            return false;
+        }
         GameSpec spec = StageInjection.Instance.GetGameSpec();
         if (spec == null)
         {
@@ -585,6 +726,7 @@ public class PuzzleGameController : MonoBehaviour
             timeLimit = _board.Objective.TotalLimitTime,
             frameCount = _elapsedFrames,
             finalScore = _board.Objective.CurrentScore,
+            puzzleType = spec.rule.puzzleType,
             ruleAddress = StageInjection.Instance.GetRuleAddress(),
             stageAddress = StageInjection.Instance.GetStageAddress(),
             stageJson = JsonUtility.ToJson(spec.stageData),
@@ -593,7 +735,7 @@ public class PuzzleGameController : MonoBehaviour
             opponentDefense = spec.OpponentDefense,
             ScoutStepFrames = _roundScoutStepFrames,
             ScoutHealth = _roundScoutHealth,
-            randomSeed = spec.randomSeed,
+            randomSeed = _board.Random.Seed,
             inputs = _board.GetRecordedInputs(),
             inputEnds = _board.GetRecordedInputEnds(),
             recordedAt = DateTime.Now.ToString("o")

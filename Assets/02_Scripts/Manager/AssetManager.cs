@@ -40,12 +40,17 @@ public class AssetManager
         public AsyncOperationHandle Handle;
         public bool Completed;
         public bool Released;
+        public bool KeepCached;
+        public string StartupText;
         public object Result;
         public readonly List<Action<bool, object>> Callbacks = new List<Action<bool, object>>();
     }
 
     private readonly Dictionary<string, LoadRequest> _requests = new Dictionary<string, LoadRequest>();
-    private readonly Dictionary<string, UnityEngine.Object> _resourcePacket = new Dictionary<string, UnityEngine.Object>();
+    private readonly Dictionary<(string, Type), UnityEngine.Object> _resourcePacket = new Dictionary<(string, Type), UnityEngine.Object>();
+    private readonly Dictionary<Texture2D, int> _transientTextures = new Dictionary<Texture2D, int>();
+    private Dictionary<string, List<Action<GameObject>>> _pendingPrefabs = new Dictionary<string, List<Action<GameObject>>>();
+    private ulong _sceneVersion;
     private readonly HashSet<string> _persistentAddresses = new HashSet<string>();
 
     /// <summary>설치된 카탈로그의 변경을 확인하고 새 목록까지 적용한 결과를 <paramref name="completed"/>에 전달한다.</summary>
@@ -77,7 +82,8 @@ public class AssetManager
     /// <summary>시작 데이터 <paramref name="address"/>의 원문을 <paramref name="completed"/>에 전달하고 다음 시도가 새 카탈로그를 읽도록 핸들을 해제한다.</summary>
     internal IEnumerator ReadStartupText(string address, Action<string> completed)
     {
-        LoadRequest request = GetOrStartRequest<TextAsset>(address);
+        ulong version = _sceneVersion;
+        LoadRequest request = GetOrStartRequest<TextAsset>(address, false);
         if (request == null)
         {
             completed(null);
@@ -89,15 +95,13 @@ public class AssetManager
             CompleteRequest(request);
         }
         string text = null;
-        if (!request.Released)
+        if (version == _sceneVersion || _persistentAddresses.Contains(address))
         {
-            TextAsset asset = (TextAsset)request.Result;
-            if (asset != null)
+            text = request.StartupText;
+            if (!request.Released && request.Result is TextAsset asset)
             {
                 text = asset.text;
             }
-            _requests.Remove(address);
-            ReleaseHandle(request);
         }
         completed(text);
     }
@@ -152,11 +156,8 @@ public class AssetManager
         }
     }
 
-    /// <summary> 기존 요청을 반환하거나 주소당 하나의 로드를 시작합니다. </summary>
-    /// <typeparam name="T">에셋 타입</typeparam>
-    /// <param name="address">에셋 주소</param>
-    /// <returns>공유 요청 또는 유효하지 않은 요청의 경우 null</returns>
-    private LoadRequest GetOrStartRequest<T>(string address)
+    /// <summary><paramref name="address"/>의 로드를 공유하고 <paramref name="keepCached"/>이면 일반 요청자의 에셋 수명을 유지한다.</summary>
+    private LoadRequest GetOrStartRequest<T>(string address, bool keepCached = true)
     {
         if (string.IsNullOrEmpty(address))
         {
@@ -170,10 +171,11 @@ public class AssetManager
                 Debug.LogError($"[AssetManager] 같은 주소에 다른 타입을 요청했습니다: {address}, {existing.AssetType} / {typeof(T)}");
                 return null;
             }
+            existing.KeepCached |= keepCached;
             return existing;
         }
 
-        var request = new LoadRequest { Address = address, AssetType = typeof(T) };
+        LoadRequest request = new LoadRequest { Address = address, AssetType = typeof(T), KeepCached = keepCached };
         try
         {
             request.Handle = Addressables.LoadAssetAsync<T>(address);
@@ -201,6 +203,17 @@ public class AssetManager
         if (success)
         {
             request.Result = request.Handle.Result;
+            if (!request.KeepCached)
+            {
+                // 모든 시작 XML 독자가 같은 관리 문자열을 받도록 원문을 복사한 뒤 핸들을 한 번만 반납한다.
+                if (request.Result is TextAsset asset)
+                {
+                    request.StartupText = asset.text;
+                }
+                request.Result = null;
+                _requests.Remove(request.Address);
+                ReleaseHandle(request);
+            }
         }
         else
         {
@@ -275,7 +288,10 @@ public class AssetManager
     /// <summary> 완료 캐시와 진행 중인 요청을 함께 정리하고 취소된 요청자에게 실패를 알립니다. </summary>
     internal void ReleaseAll()
     {
-        var releases = new List<LoadRequest>();
+        _sceneVersion++;
+        Dictionary<string, List<Action<GameObject>>> pendingPrefabs = _pendingPrefabs;
+        _pendingPrefabs = new Dictionary<string, List<Action<GameObject>>>();
+        List<LoadRequest> releases = new List<LoadRequest>();
         foreach (LoadRequest request in _requests.Values)
         {
             if (!_persistentAddresses.Contains(request.Address))
@@ -292,6 +308,10 @@ public class AssetManager
         for (int i = 0; i < releases.Count; i++)
         {
             NotifyCallbacks(releases[i], false);
+        }
+        foreach (List<Action<GameObject>> waiters in pendingPrefabs.Values)
+        {
+            NotifyPrefabWaiters(waiters, null);
         }
     }
 
@@ -328,10 +348,15 @@ public class AssetManager
         }
 
         Action<GameObject> originalSuccessCallback = args.successCallback;
+        bool requiresParent = !ReferenceEquals(parent, null);
         /// <summary> 로드한 프리팹의 인스턴스를 생성하여 전달합니다. </summary>
         /// <param name="loadedPrefab">로드한 프리팹</param>
         void OnPrefabLoaded(GameObject loadedPrefab)
         {
+            if (requiresParent && parent == null)
+            {
+                return;
+            }
             if (loadedPrefab != null)
             {
                 GameObject instance = UnityEngine.Object.Instantiate(loadedPrefab, parent);
@@ -373,7 +398,7 @@ public class AssetManager
         return null;
     }
 
-    #region Resources (프리팹 전용)
+    #region Resources
 
     /// <summary>
     /// Resources 폴더에서 에셋을 동기적으로 로드합니다. 이미 캐싱된 경우 즉시 반환합니다.
@@ -389,7 +414,7 @@ public class AssetManager
             return null;
         }
 
-        if (_resourcePacket.TryGetValue(path, out UnityEngine.Object cached))
+        if (_resourcePacket.TryGetValue((path, typeof(T)), out UnityEngine.Object cached) && cached != null)
         {
             return (T)cached;
         }
@@ -397,13 +422,50 @@ public class AssetManager
         T result = Resources.Load<T>(path);
         if (result != null)
         {
-            _resourcePacket[path] = result;
+            _resourcePacket[(path, typeof(T))] = result;
         }
         else
         {
             Debug.LogError($"[AssetManager] Resources 로드 실패! 타입: {typeof(T).Name}, 경로: {path}");
         }
         return result;
+    }
+
+    /// <summary>로딩 화면이 <paramref name="path"/>의 내장 원화를 사용하는 동안만 참조를 유지한다.</summary>
+    internal Texture2D LoadTransientResourceTexture(string path)
+    {
+        if (string.IsNullOrEmpty(path))
+        {
+            return null;
+        }
+        Texture2D texture = Resources.Load<Texture2D>(path);
+        if (texture == null)
+        {
+            Debug.LogError($"[AssetManager] 로딩 원화를 찾을 수 없습니다: {path}");
+            return null;
+        }
+        _transientTextures.TryGetValue(texture, out int count);
+        _transientTextures[texture] = count + 1;
+        return texture;
+    }
+
+    /// <summary>마지막 화면이 <paramref name="texture"/>를 놓으면 일반 캐시 소유 여부를 확인한 뒤 원화를 해제한다.</summary>
+    internal void ReleaseTransientResourceTexture(Texture2D texture)
+    {
+        if (texture == null || !_transientTextures.TryGetValue(texture, out int count))
+        {
+            return;
+        }
+        if (count > 1)
+        {
+            _transientTextures[texture] = count - 1;
+            return;
+        }
+        _transientTextures.Remove(texture);
+        if (!_resourcePacket.ContainsValue(texture))
+        {
+            Resources.UnloadAsset(texture);
+        }
     }
 
     /// <summary>
@@ -424,48 +486,128 @@ public class AssetManager
         return null;
     }
 
-    /// <summary>
-    /// Resources 폴더의 프리팹을 비동기적으로 로드하고 실제 게임 오브젝트로 생성합니다.
-    /// 이미 캐싱된 경우 즉시 성공 콜백을 호출합니다.
-    /// </summary>
-    /// <param name="args">로드 설정 인자 (address에 Resources 상대 경로 지정)</param>
-    /// <param name="parent">생성될 오브젝트의 부모 Transform</param>
-    internal void LoadGameObjectFromResourcesAsync(AssetArguments<GameObject> args, Transform parent = null)
+    /// <summary><paramref name="args"/>의 프리팹 원본은 요청 간에 공유하고 유효한 <paramref name="parent"/>마다 인스턴스를 하나씩 만든다.
+    /// <paramref name="isCurrent"/>로 화면이 아직 그 인스턴스를 기다리는지 확인한다.</summary>
+    internal void LoadGameObjectFromResourcesAsync(AssetArguments<GameObject> args, Transform parent = null, Func<bool> isCurrent = null)
     {
+        bool requiresParent = !ReferenceEquals(parent, null);
+        ulong version = _sceneVersion;
+
+        /// <summary>부모가 살아 있고 호출한 화면이 아직 같은 요청을 기다리는지 반환한다.</summary>
+        bool OwnerIsCurrent() => (!requiresParent || parent != null) && (isCurrent == null || isCurrent());
+
+        /// <summary>유효한 요청자에게 <paramref name="prefab"/>의 인스턴스 또는 실패를 전달한다.</summary>
+        void Deliver(GameObject prefab)
+        {
+            if (!OwnerIsCurrent())
+            {
+                return;
+            }
+            if (prefab == null || version != _sceneVersion)
+            {
+                if (args.failedCallback != null)
+                {
+                    args.failedCallback();
+                }
+                return;
+            }
+            GameObject instance = null;
+            try
+            {
+                instance = UnityEngine.Object.Instantiate(prefab, parent);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
+            // 프리팹의 Awake에서도 현재 화면을 닫거나 씬 전환을 시작할 수 있다.
+            bool ownerIsCurrent = OwnerIsCurrent();
+            if (instance == null || !ownerIsCurrent || version != _sceneVersion)
+            {
+                if (instance != null)
+                {
+                    UnityEngine.Object.Destroy(instance);
+                }
+                if (ownerIsCurrent && args.failedCallback != null)
+                {
+                    args.failedCallback();
+                }
+                return;
+            }
+            if (args.successCallback != null)
+            {
+                args.successCallback(instance);
+            }
+        }
+
         if (string.IsNullOrEmpty(args.address))
         {
             Debug.LogError("[AssetManager] Resources 경로가 비어 있습니다.");
-            args.failedCallback?.Invoke();
+            Deliver(null);
+            return;
+        }
+        if (_resourcePacket.TryGetValue((args.address, typeof(GameObject)), out UnityEngine.Object cached) && cached != null)
+        {
+            Deliver((GameObject)cached);
+            return;
+        }
+        if (_pendingPrefabs.TryGetValue(args.address, out List<Action<GameObject>> waiters))
+        {
+            waiters.Add(Deliver);
+            return;
+        }
+        waiters = new List<Action<GameObject>> { Deliver };
+        _pendingPrefabs.Add(args.address, waiters);
+        ResourceRequest request;
+        try
+        {
+            request = Resources.LoadAsync<GameObject>(args.address);
+        }
+        catch (Exception exception)
+        {
+            _pendingPrefabs.Remove(args.address);
+            Debug.LogException(exception);
+            NotifyPrefabWaiters(waiters, null);
             return;
         }
 
-        if (_resourcePacket.TryGetValue(args.address, out UnityEngine.Object cached))
+        /// <summary><paramref name="operation"/>이 현재 씬에서 시작한 로드이면 이후 재요청과 분리한 다음 대기자에게 전달한다.</summary>
+        void OnLoaded(AsyncOperation operation)
         {
-            GameObject cachedInstance = UnityEngine.Object.Instantiate((GameObject)cached, parent);
-            args.successCallback?.Invoke(cachedInstance);
-            return;
-        }
-
-        ResourceRequest request = Resources.LoadAsync<GameObject>(args.address);
-        request.completed += (op) =>
-        {
+            if (version != _sceneVersion)
+            {
+                return;
+            }
+            _pendingPrefabs.Remove(args.address);
             GameObject prefab = request.asset as GameObject;
             if (prefab != null)
             {
-                if (!_resourcePacket.ContainsKey(args.address))
-                {
-                    _resourcePacket[args.address] = prefab;
-                }
-
-                GameObject instance = UnityEngine.Object.Instantiate(prefab, parent);
-                args.successCallback?.Invoke(instance);
+                _resourcePacket[(args.address, typeof(GameObject))] = prefab;
             }
             else
             {
                 Debug.LogError($"[AssetManager] Resources 프리팹 로드 실패! 경로: {args.address}");
-                args.failedCallback?.Invoke();
             }
-        };
+            NotifyPrefabWaiters(waiters, prefab);
+        }
+        request.completed += OnLoaded;
+    }
+
+    /// <summary><paramref name="waiters"/> 모두에게 <paramref name="prefab"/>을 전달하고 한 콜백의 예외는 개별 기록한다.</summary>
+    private static void NotifyPrefabWaiters(List<Action<GameObject>> waiters, GameObject prefab)
+    {
+        for (int i = 0; i < waiters.Count; i++)
+        {
+            try
+            {
+                waiters[i](prefab);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
+        }
+        waiters.Clear();
     }
 
     #endregion

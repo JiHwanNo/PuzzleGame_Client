@@ -18,12 +18,10 @@ public class PopupReady : PopupHandler
     private static readonly string[] RulePaths = { "LinkMatchRule", "ThreeMatchRule", "TapMatchRule" };
     private static readonly string[] ModeNames = { "링크", "3매치", "탭 매치" };
 
-    private Image _reelPlate;
     private Vector2 _previewSize;
     private int _selectedMode;
     private bool _spinning;
     private bool _isBattle;
-    private bool _confirmBlockade;
     private long _lastSecond = -1;
 
     /// <summary>첫 프레임 전에 결과를 정하고 라이프 상태를 표시합니다.</summary>
@@ -31,7 +29,7 @@ public class PopupReady : PopupHandler
     {
         base.Awake();
         _previewSize = _reel.rectTransform.sizeDelta;
-        _reelPlate = LagoonUI.Backplate(_reel.rectTransform, "ReelPlate", new Color32(41, 159, 170, 255), new Vector2(12f, 55f));
+        LagoonUI.Backplate(_reel.rectTransform, "ReelPlate", new Color32(41, 159, 170, 255), new Vector2(12f, 55f));
         LagoonUI.Backplate(_lifeText.rectTransform, "LifePlate", new Color32(180, 246, 229, 255), Vector2.zero);
         _selectedMode = UnityEngine.Random.Range(0, RulePaths.Length);
         RefreshLives(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
@@ -82,11 +80,6 @@ public class PopupReady : PopupHandler
         {
             return;
         }
-        if (_confirmBlockade)
-        {
-            StartPreparedGame();
-            return;
-        }
         _spinning = true;
         _startButton.interactable = false;
         _closeButton.interactable = false;
@@ -124,50 +117,17 @@ public class PopupReady : PopupHandler
             RestoreButtons("게임을 준비하지 못했습니다. 다시 시도해 주세요.");
             yield break;
         }
-        if (_isBattle)
-        {
-            string warning = LobbyMain.GetBlockadeWarning();
-            if (warning != null)
-            {
-                ShowBlockade(warning);
-                yield break;
-            }
-        }
         StartPreparedGame();
     }
 
-    /// <summary>봉쇄된 전장의 <paramref name="warning"/>을 표시하고 시작과 닫기를 다시 허용한다.</summary>
-    internal void ShowBlockade(string warning)
-    {
-        _isBattle = true;
-        _confirmBlockade = true;
-        RestoreButtons(warning);
-        _titleText.text = "방어선 봉쇄";
-        _reel.gameObject.SetActive(false);
-        _reelPlate.gameObject.SetActive(false);
-        _statusText.rectTransform.anchoredPosition = new Vector2(0f, 45f);
-        _statusText.rectTransform.sizeDelta = new Vector2(600f, 180f);
-    }
-
-    /// <summary>준비된 판의 입장 라이프를 차감하고 게임 씬으로 이동한다.</summary>
+    /// <summary>준비된 판의 입장을 예약하고 보드를 구성할 게임 씬으로 이동한다.</summary>
     private void StartPreparedGame()
     {
         if (Main.Instance == null || Main.Instance.IsMovingScene)
         {
             return;
         }
-        if (_confirmBlockade)
-        {
-            // 확인창을 읽는 동안 로비에서 바뀐 체력과 트랩 재충전도 시작 시점에 맞춘다.
-            Puzzle.Core.BattleDefenseSnapshot latest = LobbyDefenseView.CaptureBattleDefense();
-            if (latest == null || !latest.IsValid())
-            {
-                RestoreButtons("방어선을 준비하지 못했습니다. 다시 시도해 주세요.");
-                return;
-            }
-            StageInjection.Instance.GetGameSpec().PlayerDefense = latest;
-        }
-        if (!PlayerLives.TrySpend(DateTimeOffset.UtcNow.ToUnixTimeSeconds()))
+        if (!StageInjection.Instance.TryRequestPaidEntry())
         {
             RestoreButtons("라이프가 충전되면 시작할 수 있어요.");
             return;

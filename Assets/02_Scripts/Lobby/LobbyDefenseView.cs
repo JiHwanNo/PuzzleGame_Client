@@ -61,7 +61,8 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
     private int _previewLength = -1;
     private int _previewAttackCells = -1;
     private int _previewSpawnCells = -1;
-    private bool _awaitingPlacementConfirmation;
+    private bool _awaitingRangeConfirmation;
+    internal bool AwaitingSiegeConfirmation { get; private set; }
     private bool _keepSpawnHint;
     private int? _confirmationPointer;
     private float _elapsed;
@@ -426,6 +427,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
     internal void CancelPlacement()
     {
         _placing = false;
+        AwaitingSiegeConfirmation = false;
         _selectedCard = null;
         _selected = -1;
         _moving = -1;
@@ -733,10 +735,11 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         {
             return;
         }
+        AwaitingSiegeConfirmation = false;
         _selectedCard = card;
         _moving = -1;
         _selected = -1;
-        _awaitingPlacementConfirmation = false;
+        _awaitingRangeConfirmation = false;
         _placing = true;
         Refresh();
     }
@@ -829,7 +832,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
     }
 
     private bool PreviewNeedsRangeConfirmation => _previewAttackCells == 0 && _previewSpawnCells == 0;
-    private bool PreviewNeedsSiegeConfirmation => _session.Started && !_session.Finished && _session.PreviewCutsRoute;
+    private bool PreviewNeedsSiegeConfirmation => _previewLength != LobbyDefenseBoard.InvalidPlacement && _session.PreviewCutsRoute;
 
     /// <summary>터치가 시작된 <paramref name="eventData"/> 위치의 후보를 손을 떼기 전에 표시한다.</summary>
     public void OnPointerDown(PointerEventData eventData)
@@ -837,7 +840,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         if (eventData.button == PointerEventData.InputButton.Left)
         {
             OnPointerMove(eventData);
-            if (_awaitingPlacementConfirmation)
+            if (_awaitingRangeConfirmation)
             {
                 _confirmationPointer = eventData.pointerId;
             }
@@ -847,7 +850,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
     /// <summary>배치 후보가 있으면 <paramref name="eventData"/>가 가리키는 칸의 경로를 미리 표시한다.</summary>
     public void OnPointerMove(PointerEventData eventData)
     {
-        if (!_placing || (_selectedCard == null && _moving < 0))
+        if (AwaitingSiegeConfirmation || !_placing || (_selectedCard == null && _moving < 0))
         {
             return;
         }
@@ -861,7 +864,7 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
         {
             _selected = cell;
             _keepSpawnHint = false;
-            _awaitingPlacementConfirmation = false;
+            _awaitingRangeConfirmation = false;
             Refresh();
         }
     }
@@ -869,17 +872,17 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
     /// <summary><paramref name="eventData"/>의 포인터가 전장을 떠나면 탭한 스폰 칸의 안내와 확인 대기 중인 칸을 유지한다.</summary>
     public void OnPointerExit(PointerEventData eventData)
     {
-        if (!_awaitingPlacementConfirmation && !_keepSpawnHint)
+        if (!AwaitingSiegeConfirmation && !_awaitingRangeConfirmation && !_keepSpawnHint)
         {
             PreviewCell(-1);
         }
     }
 
-    /// <summary><paramref name="eventData"/>의 셀에 카드를 놓거나 유닛을 옮기며, 사거리·봉쇄 경고가 뜬 칸은 다시 눌러 확정한다.</summary>
+    /// <summary><paramref name="eventData"/>의 셀에 카드를 놓거나 유닛을 옮기며, 새로 통로를 막는 칸은 확인창에서 확정한다.</summary>
     public void OnPointerClick(PointerEventData eventData)
     {
         int cell = PointerCell(eventData);
-        if (cell < 0 || eventData.button != PointerEventData.InputButton.Left)
+        if (AwaitingSiegeConfirmation || cell < 0 || eventData.button != PointerEventData.InputButton.Left)
         {
             return;
         }
@@ -898,11 +901,17 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
                 _keepSpawnHint = true;
                 return;
             }
-            if (PreviewNeedsRangeConfirmation || PreviewNeedsSiegeConfirmation)
+            if (PreviewNeedsSiegeConfirmation)
             {
-                if (!_awaitingPlacementConfirmation)
+                AwaitingSiegeConfirmation = true;
+                RefreshPlacementControls();
+                return;
+            }
+            if (PreviewNeedsRangeConfirmation)
+            {
+                if (!_awaitingRangeConfirmation)
                 {
-                    _awaitingPlacementConfirmation = true;
+                    _awaitingRangeConfirmation = true;
                     _confirmationPointer = null;
                     RefreshPlacementControls();
                 }
@@ -912,17 +921,42 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
                     return;
                 }
             }
-            bool placed = _moving >= 0 ? _session.MoveUnit(_moving, cell) : _session.PlaceCard(cell, _selectedCard);
-            if (placed)
-            {
-                SaveProgress();
-                _selectedCard = null;
-                _moving = -1;
-                _selected = -1;
-                _awaitingPlacementConfirmation = false;
-            }
+            CommitPlacement(cell);
         }
         Refresh();
+    }
+
+    /// <summary><paramref name="confirm"/>이면 확인 중인 칸에 배치하고, 취소하면 카드나 이동할 유닛의 선택을 유지한다.</summary>
+    internal void ResolveSiegePlacement(bool confirm)
+    {
+        if (!AwaitingSiegeConfirmation)
+        {
+            return;
+        }
+        AwaitingSiegeConfirmation = false;
+        if (confirm)
+        {
+            CommitPlacement(_selected);
+        }
+        else
+        {
+            _selected = -1;
+        }
+        Refresh();
+    }
+
+    /// <summary>현재 카드나 이동할 유닛을 <paramref name="cell"/>에 놓을 수 있는지 모델에서 다시 확인하고 성공한 배치를 저장한다.</summary>
+    private void CommitPlacement(int cell)
+    {
+        bool placed = _moving >= 0 ? _session.MoveUnit(_moving, cell) : _session.PlaceCard(cell, _selectedCard);
+        if (placed)
+        {
+            SaveProgress();
+            _selectedCard = null;
+            _moving = -1;
+            _selected = -1;
+            _awaitingRangeConfirmation = false;
+        }
     }
 
     /// <summary>현재 후보 경로와 보유 카드, 스테이지 상태를 화면에 반영한다.</summary>
@@ -952,9 +986,13 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
                 _previewSpawnCells = LobbyDefenseBoard.GetSpawnCoverage(_selected, _selectedCard.Unit.AttackRange);
             }
         }
-        if (_previewLength == LobbyDefenseBoard.InvalidPlacement || (!PreviewNeedsRangeConfirmation && !PreviewNeedsSiegeConfirmation))
+        if (!PreviewNeedsSiegeConfirmation)
         {
-            _awaitingPlacementConfirmation = false;
+            AwaitingSiegeConfirmation = false;
+        }
+        if (!PreviewNeedsRangeConfirmation)
+        {
+            _awaitingRangeConfirmation = false;
         }
         FitBattlefield();
         RefreshStageControls();
@@ -1035,9 +1073,9 @@ internal sealed partial class LobbyDefenseView : MaskableGraphic, IPointerClickH
             }
             if (PreviewNeedsSiegeConfirmation)
             {
-                return _awaitingPlacementConfirmation ? "적이 방어 유닛을 공격합니다 · 같은 칸을 다시 눌러 봉쇄" : "통로 봉쇄 · 적이 방어 유닛을 공격합니다";
+                return "통로 봉쇄 · 적이 방어 유닛을 공격합니다";
             }
-            if (_awaitingPlacementConfirmation && PreviewNeedsRangeConfirmation)
+            if (_awaitingRangeConfirmation && PreviewNeedsRangeConfirmation)
             {
                 return "공격 가능 0칸 · 같은 칸을 다시 누르면 배치";
             }

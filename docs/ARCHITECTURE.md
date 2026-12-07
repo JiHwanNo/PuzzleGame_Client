@@ -10,7 +10,7 @@
 | 영역 | 기술 경계 | 플레이 규칙 |
 |---|---|---|
 | 로비·카드 | 보유 상태, 배치, 타입별 능력치와 개별 카드의 보너스를 로비에서 관리한다. | [로비](LOBBY-DEFENSE.md) · [카드](LOBBY-CARDS.md) |
-| 퍼즐 대전 | 로컬 대전에서는 호환 리플레이를 골라 같은 규칙·스테이지·시드로 두 보드를 실행한다. 결정론적 재현은 §5를 따른다. | [인게임](INGAME-BATTLE.md) |
+| 퍼즐 대전 | 로컬 대전에서는 호환 리플레이를 골라 같은 규칙·스테이지에서 내 보드는 새 시드로, 상대 보드는 기록의 시드로 실행한다. 결정론적 재현은 §5를 따른다. | [인게임](INGAME-BATTLE.md) |
 | 서버 연동 기획 | 리플레이 저장·전달과 랭킹 집계는 서버 역할로 설계한다. 스테이지 진행·보상 내역은 보드 모델과 분리하고 스테이지별 보상 규칙은 데이터로 관리한다. | [배틀 리그](INGAME-BATTLE.md#배틀-리그) · [로비 프로필](LOBBY-DEFENSE.md#로비-화면과-탭) |
 
 서버·유저 데이터의 구현 경계는 [서버 문서](SERVER.md)를 따른다. 번호로 불러오는 퍼즐 스테이지와 대전 상대 기록은 서로 다른 경로에서 읽는다.
@@ -82,8 +82,8 @@
 
 ### 허용 영역 (리플레이에 무관)
 - **View 레이어**: 애니메이션 Tween, 파티클, `Time.deltaTime` 기반 연출 — 자유 사용.
-- **시드 생성 자체**: `StageInjection`에서 `new System.Random().Next()`로 초기 시드만 뽑음 → 이 값이 `GameSpec.randomSeed`로 저장되고, 게임 내부는 `PuzzleRandom`만 사용.
-- **UI 연출 / 메타 정보**: `DateTime.Now`로 리플레이 파일명 생성, `Random.Range`로 팝업 선택 랜덤 Rule 로드 등.
+- **시드 생성 자체**: `PuzzleGameController.Start`는 재도전을 포함해 매번 플레이어 보드의 초기 시드를 뽑는다. 보드 내부는 `PuzzleRandom`을 사용하고 완주 기록에는 실제 보드의 `Random.Seed`를 담는다.
+- **UI 연출 / 메타 정보**: `DateTime.Now`로 완주 기록의 `recordedAt` 작성, `Random.Range`로 팝업 선택 랜덤 Rule 로드 등.
 
 ### 결정론 검증 방법
 - 동일 `ReplayData`로 재생 → Board의 최종 상태(점수, 남은 블럭)가 원본과 일치해야 함.
@@ -137,7 +137,7 @@
 
 ## 8. 게임 흐름
 
-`Main`이 씬을 전환하고, 로비는 `StageInjection`에 대전 조건을 전달한다. `PuzzleGameController`가 보드를 초기화하고 라운드 종료 시 리플레이 저장과 결과 표시를 처리한다.
+`Main`이 씬을 전환하고, 로비는 `StageInjection`에 대전 조건을 전달한다. `PuzzleGameController`가 보드를 초기화하고 라운드 결과를 표시하며, 90초 배틀을 완주하면 해당 퍼즐 모드의 최신 기록을 교체한다.
 
 [콘텐츠별 진입·저장 호출 경로](../Assets/06_Markdown/01_Architecture/ARCHITECTURE_FLOW.md) · [씬 전환 구현](SCENE.md)
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -7,6 +8,8 @@ using UnityEngine;
 /// </summary>
 public abstract class PopupController : MonoBehaviour
 {
+    private readonly Dictionary<string, int> _pendingPopupCounts = new Dictionary<string, int>();
+    private ulong _requestVersion;
     /// <summary> 컨트롤러 식별 이름 (씬 이름과 대응) </summary>
     public abstract string ControllerName { get; }
 
@@ -26,25 +29,60 @@ public abstract class PopupController : MonoBehaviour
     /// </summary>
     protected virtual void OnDisable()
     {
+        CancelPendingPopups();
         if (DomainManager.Instance != null)
         {
             DomainManager.Instance.Unregister(this);
         }
     }
 
-    /// <summary>
-    /// 팝업 프리팹을 Resources에서 로드하여 _popupRoot 하위에 생성합니다.
-    /// </summary>
-    /// <param name="popupName">팝업 이름 (Resources 경로: "Prefab/UI/Popup/{popupName}")</param>
-    /// <param name="onCreated">생성 완료 시 PopupBase 인스턴스를 전달하는 콜백</param>
-    public void CreatePopup(string popupName, Action<PopupBase> onCreated)
+    /// <summary>아직 생성되지 않은 팝업을 무효화해 닫힌 화면에 이전 요청이 도착하지 않게 한다.</summary>
+    internal void CancelPendingPopups()
+    {
+        _requestVersion++;
+        _pendingPopupCounts.Clear();
+    }
+
+    /// <summary><paramref name="popupName"/>을 생성해 <paramref name="onCreated"/>에 전달하고 <paramref name="singleInstance"/>이면 동시에 한 요청만 진행한다.</summary>
+    public void CreatePopup(string popupName, Action<PopupBase> onCreated, bool singleInstance = false)
     {
         string address = $"Prefab/UI/Popup/{popupName}";
+        _pendingPopupCounts.TryGetValue(address, out int pendingCount);
+        if (singleInstance && pendingCount > 0)
+        {
+            return;
+        }
+        _pendingPopupCounts[address] = pendingCount + 1;
+        ulong version = _requestVersion;
 
-        /// <summary> 로드한 팝업을 초기화하고 완료를 알립니다. </summary>
-        /// <param name="instance">생성한 팝업 오브젝트</param>
+        /// <summary>같은 화면이 현재 요청을 기다리는지 확인한다.</summary>
+        bool IsCurrent() => this != null && isActiveAndEnabled && version == _requestVersion;
+
+        /// <summary>완료한 요청 한 건을 빼고 같은 프리팹의 다른 요청은 유지한다.</summary>
+        void FinishRequest()
+        {
+            int remaining = _pendingPopupCounts[address] - 1;
+            if (remaining == 0)
+            {
+                _pendingPopupCounts.Remove(address);
+            }
+            else
+            {
+                _pendingPopupCounts[address] = remaining;
+            }
+        }
+
+        /// <summary>로드에 실패한 요청을 종료해 같은 팝업을 다시 열 수 있게 한다.</summary>
+        void OnLoadFailed()
+        {
+            FinishRequest();
+            Debug.LogError($"[{ControllerName}PopupController] 팝업 로드 실패: {popupName} (주소: {address})");
+        }
+
+        /// <summary>생성한 <paramref name="instance"/>를 초기화하고 완료를 알린다.</summary>
         void OnPopupLoaded(GameObject instance)
         {
+            FinishRequest();
             PopupBase popup = instance.GetComponent<PopupBase>();
             if (popup == null)
             {
@@ -63,9 +101,10 @@ public abstract class PopupController : MonoBehaviour
             {
                 address = address,
                 successCallback = OnPopupLoaded,
-                failedCallback = () => Debug.LogError($"[{ControllerName}PopupController] 팝업 로드 실패: {popupName} (주소: {address})")
+                failedCallback = OnLoadFailed
             },
-            this.transform
+            transform,
+            IsCurrent
         );
     }
 

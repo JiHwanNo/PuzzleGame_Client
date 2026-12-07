@@ -15,8 +15,8 @@ namespace Puzzle.Core
         public const int CurrentFormatVersion = 1;
         /// <summary> 유저 조작 성공만 콤보로 세는 현재 판정 버전입니다. </summary>
         public const int CurrentComboRuleVersion = 1;
-        /// <summary> 시간 표현 오차 보정과 정수 점수를 사용하는 현재 수치 계산 버전입니다. </summary>
-        public const int CurrentNumericRuleVersion = 1;
+        /// <summary>제한 시간의 마지막 틱까지 3매치·링크의 대전 점수를 반영하는 현재 수치 규칙 버전이다.</summary>
+        public const int CurrentNumericRuleVersion = 2;
         /// <summary> 수치 계산 버전입니다. 필드가 없는 기존 기록의 0은 이전 실수 계산을 복원합니다. </summary>
         public int numericRuleVersion;
         /// <summary>막힌 링크 경로를 복구하는 규칙으로 기록했는지 표시합니다.</summary>
@@ -85,16 +85,43 @@ namespace Puzzle.Core
         }
 
         /// <summary><paramref name="currentSettings"/>와 기록의 대전 규칙을 대조하고, <paramref name="isLink"/>이면 링크 복구 규칙도 검사합니다.</summary>
-        public bool HasCompatibleBattleRules(PivotSettings currentSettings, bool isLink = false)
+        public bool HasCompatibleBattleRules(PivotSettings currentSettings, bool isLink = false) =>
+            HasCompatibleBattleRules(currentSettings, isLink ? PuzzleType.Link : RecordedPuzzleType);
+
+        /// <summary><paramref name="puzzleType"/>에서 기록 당시 득점 규칙이 같고 피벗 설정이 <paramref name="currentSettings"/>와 일치하는지 확인한다.</summary>
+        internal bool HasCompatibleBattleRules(PivotSettings currentSettings, PuzzleType puzzleType)
         {
-            if ((isLink && !restoresBlockedLinks) || !IsCompleteBattleRecord() || timeLimit != GameSpec.BattleDurationSeconds || comboRuleVersion != CurrentComboRuleVersion ||
-                numericRuleVersion != CurrentNumericRuleVersion || currentSettings == null || !currentSettings.IsValid())
+            // 탭 매치는 버전 1부터 입력 해제 시점에 바로 득점하므로 마지막 틱까지 버전 2와 규칙이 같다.
+            bool sameScoring = numericRuleVersion == CurrentNumericRuleVersion || (puzzleType == PuzzleType.TapMatch && numericRuleVersion == 1);
+            if ((puzzleType == PuzzleType.Link && !restoresBlockedLinks) || !IsCompleteBattleRecord() || timeLimit != GameSpec.BattleDurationSeconds ||
+                comboRuleVersion != CurrentComboRuleVersion || !sameScoring || currentSettings == null || !currentSettings.IsValid())
             {
                 return false;
             }
             return currentSettings.HasSameRules(pivotSettings);
         }
 
+        /// <summary>최신 완주 기록을 보관할 퍼즐 종류다. 이전 기록은 규칙 주소로 복원한다.</summary>
+        public PuzzleType puzzleType;
+        /// <summary>기록의 퍼즐 종류를 반환하고, 필드가 없는 구형 기록은 당시 규칙 주소로 구분한다.</summary>
+        internal PuzzleType RecordedPuzzleType
+        {
+            get
+            {
+                if (puzzleType == PuzzleType.None)
+                {
+                    return ruleAddress switch
+                    {
+                        "ThreeMatchRule" => PuzzleType.ThreeMatch,
+                        "LinkMatchRule" => PuzzleType.Link,
+                        "TapMatchRule" => PuzzleType.TapMatch,
+                        _ => PuzzleType.None
+                    };
+                }
+                return puzzleType == PuzzleType.ThreeMatch || puzzleType == PuzzleType.Link || puzzleType == PuzzleType.TapMatch
+                    ? puzzleType : PuzzleType.None;
+            }
+        }
         /// <summary> 규칙 JSON의 Addressable 에셋 주소 </summary>
         public string ruleAddress;
 

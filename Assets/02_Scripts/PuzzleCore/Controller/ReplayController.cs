@@ -94,7 +94,13 @@ public class ReplayController : MonoBehaviour
         {
             return false;
         }
-        return _replayData.HasCompatibleBattleRules(settings, _board is LinkPuzzleBoard);
+        PuzzleType puzzleType = _board switch
+        {
+            LinkPuzzleBoard => PuzzleType.Link,
+            TapMatchPuzzleBoard => PuzzleType.TapMatch,
+            _ => PuzzleType.ThreeMatch
+        };
+        return _replayData.HasCompatibleBattleRules(settings, puzzleType);
     }
     /// <summary> 현재 리플레이 점수입니다. </summary>
     public int CurrentScore
@@ -129,6 +135,11 @@ public class ReplayController : MonoBehaviour
         {
             _battlePreview = new BattleReplayPreview(_statusText);
             _statusText.gameObject.SetActive(false);
+        }
+        if (_compactBattlePreview && (_battlePreview == null || replayBoardView == null))
+        {
+            Debug.LogError("[ReplayController] 상대 보드 또는 미리보기 표시 영역이 없습니다.");
+            return;
         }
         if (_pivotSession != null)
         {
@@ -181,6 +192,7 @@ public class ReplayController : MonoBehaviour
         replaySpec.UseLegacyAutomaticCombos = _replayData.comboRuleVersion == 0;
         replaySpec.UseLegacyLinkLayout = !replayData.restoresBlockedLinks;
         replaySpec.UseLegacyNumericRules = _replayData.numericRuleVersion == 0;
+        replaySpec.UseLegacyFinalTickScoring = _replayData.numericRuleVersion < 2;
         if (_replayData.formatVersion == ReplayData.CurrentFormatVersion)
         {
             replaySpec.mode = _replayData.mode;
@@ -482,6 +494,20 @@ public class ReplayController : MonoBehaviour
         if (_battlePreview != null && host != null)
         {
             _battlePreview.Attach(host);
+        }
+    }
+
+    /// <summary>완료 또는 준비 실패한 경기의 상대 보드와 전용 렌더링 카메라를 정리한다.</summary>
+    internal void HideRoundPreview()
+    {
+        if (_battlePreview != null)
+        {
+            _battlePreview.Dispose();
+            _battlePreview = null;
+        }
+        if (replayBoardView != null)
+        {
+            replayBoardView.gameObject.SetActive(false);
         }
     }
 

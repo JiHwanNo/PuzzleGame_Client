@@ -7,11 +7,11 @@
 | 찾는 콘텐츠 | 담당 C# 파일 | 주요 메서드·타입·멤버 |
 |---|---|---|
 | 로비 상단 재화·프로필, 상점 카드 뽑기·도감 보유 수량·미보유 표시, 개별 인벤토리·20×10 전장 배치 모드 | [LobbyNavigation.cs](../Assets/02_Scripts/Lobby/LobbyNavigation.cs) · [LobbyUnit.cs](../Assets/02_Scripts/Lobby/LobbyUnit.cs) · [LobbyDefenseView.cs](../Assets/02_Scripts/Lobby/LobbyDefenseView.cs) | `BuildResourceBar`, `RefreshProfile`, `LobbyUnit.TryInitialize`, `LobbyCard.GetTags`, `DrawCard`, `RefreshCatalog`, `LobbyCard.Grade`, `SelectCard` |
-| 인벤토리·배치 목록, 상세의 전신 초상·능력치 펼침과 돋보기 공격·범위 시연 | [LobbyNavigation.Inventory.cs](../Assets/02_Scripts/Lobby/LobbyNavigation.Inventory.cs) · [LobbyCardPortrait.cs](../Assets/02_Scripts/Lobby/LobbyCardPortrait.cs) | `BuildInventoryList`, `FilterOwnedCards`, `SelectTag`, `BindCombatDetails`, `LayoutPlacementArea`, `RefreshBottomBar`, `RefreshPlacementCards`, `InspectCard`, `BuildDetailHero`, `ToggleDetailStat`, `OpenAttackPreview`, `BindDetailState`, `PlayAttack` |
+| 인벤토리·배치 목록, 상세의 전신 초상·능력치 펼침과 돋보기 공격·범위 시연 | [LobbyNavigation.Inventory.cs](../Assets/02_Scripts/Lobby/LobbyNavigation.Inventory.cs) · [LobbyCardPortrait.cs](../Assets/02_Scripts/Lobby/LobbyCardPortrait.cs) | `BuildInventoryList`, `FilterOwnedCards`, `SelectTag`, `BindCombatDetails`, `LayoutPlacementArea`, `RefreshBottomBar`, `ShowSiegeConfirmation`, `RefreshPlacementCards`, `InspectCard`, `BuildDetailHero`, `ToggleDetailStat`, `OpenAttackPreview`, `BindDetailState`, `PlayAttack` |
 | 카드 상세 배치·회수, 분해·강화·합성 확인과 저장 | [확인 화면](../Assets/02_Scripts/Lobby/LobbyNavigation.Inventory.cs) · [비용과 거래](../Assets/02_Scripts/Lobby/LobbyDefenseBoard.cs) · [저장](../Assets/02_Scripts/Lobby/LobbyDefenseView.cs) | `ChangeCardPlacement`, `TryRecall`, `RecallCard`, `RefreshGrowthPreview`, `ConfirmGrowth`, `SalvageRestriction`, `QuoteUpgrade`, `TrySalvage`, `TryUpgrade`, `SalvageCard`, `UpgradeCard`, `RefreshFusionPreview`, `PreviewFusion`, `TryFuse`, `FuseCards` |
 | 팝업/탭 스택·뒤로 가기·전체 닫기 | [DomainManager.cs](../Assets/02_Scripts/Manager/DomainManager.cs) | `OpenPopup`, `OpenTab`, `Back`, `CloseAll` |
 | 팝업/탭 공통 계약 | [IDomainNode.cs](../Assets/02_Scripts/Manager/IDomainNode.cs) | `IDomainNode` |
-| 팝업 생성·파괴·씬별 등록 | [PopupController.cs](../Assets/02_Scripts/Manager/PopupController.cs) | `CreatePopup`, `DestroyPopup` |
+| 팝업 생성·파괴·씬별 등록 | [PopupController.cs](../Assets/02_Scripts/Manager/PopupController.cs) | `CreatePopup`, `CancelPendingPopups`, `DestroyPopup` |
 | 팝업 열기/닫기 생명주기·애니메이션 | [PopupBase.cs](../Assets/02_Scripts/Manager/PopupBase.cs) | `Open`, `Close`, `OpenRoutine`, `CloseRoutine` |
 | 팝업 버튼 처리용 기반 클래스 | [PopupHandler.cs](../Assets/02_Scripts/Manager/PopupHandler.cs) | `ClosePopup`, `BackPopup` |
 | 탭 검색·활성화·비활성화 | [TabController.cs](../Assets/02_Scripts/Manager/TabController.cs) | `ActivateTab`, `DeactivateTab` |
@@ -19,9 +19,9 @@
 | 공용 버튼 입력·젤리 패널·상태 배지 | [UIButton.cs](../Assets/02_Scripts/UI/UIButton.cs) | `UIButton.OnClickEvent`, `LagoonUI.Surface`, `LagoonUI.Backplate` |
 | 로비 하단 탭·페이지 배색·공통 상단 자산 바 | [LobbyNavigation.cs](../Assets/02_Scripts/Lobby/LobbyNavigation.cs) | `BuildPage`, `ShowSelectedTab`, `UpdateMotionIndicator`, `BuildResourceBar`, `LayoutResourceBar`, `RefreshResources` |
 | 배틀 시간 게이지·작은 점수·보드 위 피벗, 최상단 내 전장·로비 상대 전장 | [BattleHudLayout.cs](../Assets/02_Scripts/Battle/BattleHudLayout.cs) · [PuzzleGameController.cs](../Assets/02_Scripts/PuzzleCore/Controller/PuzzleGameController.cs) · [BattleSummonFieldView.cs](../Assets/02_Scripts/Battle/BattleSummonFieldView.cs) | `RefreshLayout`, `SetTime`, `BuildHudSurfaces`, `CreateDefender`, `RefreshCombat`, `ShowRoundResult` |
-| 스테이지·90초 대전 준비·슬롯 연출·게임 진입 | [PopupReady.cs](../Assets/02_Scripts/UI/Popup/PopupReady.cs) | `ConfigureBattle`, `OnClickStart`, `SpinAndStart`, `ShowBlockade`, `OnClickClose` |
-| 로비 튜토리얼·대전 진입과 지난 경기의 상대 방어 전장 관람 | [LobbyMain.cs](../Assets/02_Scripts/Lobby/LobbyMain.cs) · [LobbyNavigation.Replays.cs](../Assets/02_Scripts/Lobby/LobbyNavigation.Replays.cs) | `OnClickPlay`, `PrepareBattle`, `OpenBattleHistory`, `PlayHistoryRow`, `CloseBattleHistory` |
-| 20×10 전장 가로 스크롤·왼쪽 3열 스폰 구역·첫 사수 사거리 안내·전투 중 봉쇄 확인·셀 배치·저장 이전·스테이지 방어 | [LobbyDefenseBoard.cs](../Assets/02_Scripts/Lobby/LobbyDefenseBoard.cs) · [LobbyDefenseView.cs](../Assets/02_Scripts/Lobby/LobbyDefenseView.cs) · [전장 캐릭터 연출](../Assets/02_Scripts/Lobby/LobbyDefenseView.Combat.cs) · [흙길·울타리 배경](../Assets/02_Scripts/Lobby/LobbyMeadowImage.cs) | `FitBattlefield`, `LobbyMeadowImage.OnPopulateMesh`, `PointerCell`, `IsSpawnCell`, `GetSpawnCell`, `GetSpawnCoverage`, `DrawSpawnCells`, `PreviewCutsRoute`, `PreviewCard`, `GetPlacementHint`, `AnimateCombat`, `TryRestoreLayout`, `BeginPlacement`, `PlaceCard`, `MoveUnit`, `StartNextAttempt`, `ShowGhosts`, `CaptureDefense`, `CaptureBattleDefense` |
+| 스테이지·90초 대전 준비·슬롯 연출·게임 진입 | [PopupReady.cs](../Assets/02_Scripts/UI/Popup/PopupReady.cs) | `ConfigureBattle`, `OnClickStart`, `SpinAndStart`, `OnClickClose` |
+| 로비 튜토리얼·대전 진입과 지난 경기의 상대 방어 전장 관람 | [LobbyMain.cs](../Assets/02_Scripts/Lobby/LobbyMain.cs) · [LobbyNavigation.Replays.cs](../Assets/02_Scripts/Lobby/LobbyNavigation.Replays.cs) | `OnClickPlay`, `PrepareBattle`, `TryRestoreBattleSpec`, `OpenBattleHistory`, `BuildHistoryRows`, `PlayHistoryRow`, `CloseBattleHistory` |
+| 20×10 전장 가로 스크롤·왼쪽 3열 스폰 구역·첫 사수 사거리 안내·배치·이동 시 봉쇄 확인·셀 배치·저장 이전·스테이지 방어 | [LobbyDefenseBoard.cs](../Assets/02_Scripts/Lobby/LobbyDefenseBoard.cs) · [LobbyDefenseView.cs](../Assets/02_Scripts/Lobby/LobbyDefenseView.cs) · [전장 캐릭터 연출](../Assets/02_Scripts/Lobby/LobbyDefenseView.Combat.cs) · [흙길·울타리 배경](../Assets/02_Scripts/Lobby/LobbyMeadowImage.cs) | `FitBattlefield`, `LobbyMeadowImage.OnPopulateMesh`, `PointerCell`, `IsSpawnCell`, `GetSpawnCell`, `GetSpawnCoverage`, `DrawSpawnCells`, `PreviewCutsRoute`, `ResolveSiegePlacement`, `PreviewCard`, `GetPlacementHint`, `AnimateCombat`, `TryRestoreLayout`, `BeginPlacement`, `PlaceCard`, `MoveUnit`, `StartNextAttempt`, `ShowGhosts`, `CaptureDefense`, `CaptureBattleDefense` |
 | 복귀 골드 정산과 상단 내역 | [LobbyDefenseBoard.cs](../Assets/02_Scripts/Lobby/LobbyDefenseBoard.cs) · [LobbyDefenseView.cs](../Assets/02_Scripts/Lobby/LobbyDefenseView.cs) · [LobbyNavigation.cs](../Assets/02_Scripts/Lobby/LobbyNavigation.cs) | `RecordPuzzleRound`, `SettleReturnGold`, `ShowReturnReward` |
 | 스테이지 웨이브·제한 시간·돌파 실패·최초 보상과 재도전 표시 | [LobbyDefenseBoard.cs](../Assets/02_Scripts/Lobby/LobbyDefenseBoard.cs) · [LobbyDefenseView.cs](../Assets/02_Scripts/Lobby/LobbyDefenseView.cs) | `StagePlan`, `StageResult`, `ResolveWave`, `FinishAttempt`, `RestoreLegacyAttempt`, `RefreshStageControls` |
 | 준비 팝업 라이프·오프라인 충전 | [PlayerLives.cs](../Assets/02_Scripts/Lobby/PlayerLives.cs) | `GetRemaining`, `TrySpend` |
@@ -35,7 +35,7 @@
 
 상대 기록의 선택·호환 조건과 재생 실패 시 판정은 [인게임 사양서](INGAME-BATTLE.md#현재-승패와-기록)를 따른다.
 
-상대 탐색에서 규칙을 주소별로 재사용하고 선택한 기록의 맵과 시드를 양쪽에 적용한다. 어느 쪽이든 봉쇄되면 준비 팝업에서 시작하거나 라이프를 유지하고 닫을 수 있다. 배틀에서는 작은 상대 퍼즐 바로 아래에 점수 또는 재생 오류만 한 줄로 표시한다.
+상대는 각 퍼즐의 최신 기록 중 규칙과 맵을 복원할 수 있는 호환 경기에서 고른다. 양쪽은 같은 맵을 쓰고 내 보드는 새 시드로, 상대는 기록된 시드로 시작한다. 양쪽에 확정된 배치가 봉쇄 상태여도 바로 진입한다. 배틀에서는 작은 상대 퍼즐 바로 아래에 점수 또는 재생 오류만 한 줄로 표시한다.
 
 ## 도메인 시스템 개요
 
@@ -54,7 +54,7 @@ DomainManager (SharedScene 싱글톤)
 ### 열기
 | 메서드 | 동작 |
 |--------|------|
-| `OpenPopup(name, callback?)` | 팝업 프리팹 로드 → 스택에 추가 → Open 애니메이션 |
+| `OpenPopup(name, callback?)`, `OpenPopup(name, callback, singleInstance)` | 기본 호출은 요청마다 팝업을 연다. `singleInstance`가 참이면 같은 이름의 팝업이 열려 있거나 일반 호출을 포함해 생성 중일 때 건너뛴다. 생성 실패 후에는 다시 열 수 있다. |
 | `OpenTab(name, callback?)` | 이전 탭 위의 팝업 모두 닫기 → 이전 탭 비활성화 → 새 탭 활성화 |
 
 ### 닫기
@@ -196,5 +196,5 @@ Inspector에서 설정하는 범용 버튼 컴포넌트.
 
 - 로비 탭은 [로비 탭 사양서](LOBBY-TABS.md)를, 프로필·재화·배치 조작은 [로비 사양서](LOBBY-DEFENSE.md)를, 인벤토리·배치 목록·상세 화면의 카드 정보는 [카드 사양서](LOBBY-CARDS.md#화면에-표시할-정보)를 따른다.
 - 상단 바의 `RefreshResources`는 라이프·방어 보드의 골드·계정의 무료 및 유료 잼 합계를 표시한다. 계정 정보를 기다리는 동안 잼은 대시로 표시한다. `PlayerLives`는 완충 예정 UTC 시각을 PlayerPrefs에 보관한다.
-- 로비의 플레이 버튼은 `UIButton`을 통해 `LobbyMain.OnClickPlay`를 호출한다. 준비 팝업을 열었을 때는 `PopupReady.RefreshLives`가 START 활성 여부와 충전 시간을 갱신하고 `SpinAndStart`가 추첨한 모드를 준비한다. [첫 판과 대전 진입](INGAME-BATTLE.md#한-판의-진행)
+- 로비의 플레이 버튼은 `UIButton`을 통해 `LobbyMain.OnClickPlay`를 호출한다. 현재 플레이 버튼은 대전에 바로 진입한다. 별도로 `PopupReady`를 열면 `RefreshLives`가 START 활성 여부를 갱신하고 `SpinAndStart`가 모드를 추첨한다. [첫 판과 대전 진입](INGAME-BATTLE.md#한-판의-진행)
 - 대전 점수와 결과 버튼은 `GameScene`에 연결된다. `로비로` 버튼은 `LobbyScene`을 연다. [대전 HUD와 결과 표시](INGAME-VIEW-AND-BATTLE.md#스테이지와-90초-대전)

@@ -49,6 +49,9 @@ public class PuzzleBoardView : MonoBehaviour
     /// <summary> 사용자 입력 전달 허용 여부입니다. 리플레이 보드는 비활성화합니다. </summary>
     public bool InputEnabled { get; set; } = true;
 
+    /// <summary>초기 보드의 필수 원화나 프리팹을 준비하지 못한 이유다.</summary>
+    internal string PreparationError { get; private set; }
+
     /// <summary> 캐싱된 보드 모양 (GetLocalPos 최적화용) </summary>
     private BoardShape _cachedBoardShape = BoardShape.None;
 
@@ -232,6 +235,7 @@ public class PuzzleBoardView : MonoBehaviour
     public void DrawBoard(IPuzzleBoard boardData, BoardShape? boardShape = null)
     {
         _board = boardData;
+        PreparationError = null;
 
         // 보드 모양 캐싱 (GetLocalPos에서 매번 StageInjection 조회 방지)
         if (boardShape.HasValue)
@@ -250,6 +254,7 @@ public class PuzzleBoardView : MonoBehaviour
 
         if (_board.Cells == null)
         {
+            PreparationError = "보드의 셀을 읽을 수 없습니다.";
             return;
         }
 
@@ -258,7 +263,17 @@ public class PuzzleBoardView : MonoBehaviour
 
         if (_cellPrefabObj == null || _blockPrefabObj == null)
         {
-            Debug.LogError($"[PuzzleBoardView] Failed to load prefabs. Cell: {cellAddress}, Block: {blockAddress}");
+            PreparationError = "퍼즐 셀 또는 블록 프리팹을 불러오지 못했습니다.";
+            Debug.LogError($"[PuzzleBoardView] {PreparationError}");
+            return;
+        }
+        PuzzleBlockView blockPrefab = _blockPrefabObj.GetComponent<PuzzleBlockView>();
+        if (blockPrefab == null || blockPrefab.SpriteRenderer == null ||
+            _blockPrefabObj.GetComponentInChildren<PuzzleBlockCollider>(true) == null ||
+            _blockPrefabObj.GetComponentInChildren<BoxCollider2D>(true) == null)
+        {
+            PreparationError = "퍼즐 블록의 표시 또는 입력 구성 요소가 없습니다.";
+            Debug.LogError($"[PuzzleBoardView] {PreparationError}");
             return;
         }
 
@@ -290,6 +305,89 @@ public class PuzzleBoardView : MonoBehaviour
         if (!skipCameraAlign)
         {
             AlignBoardToCenter();
+        }
+    }
+
+    /// <summary>셀·초기 블록·생성기에서 쓸 원화를 기다리고 생성된 뷰에 실제 스프라이트가 적용되었는지 확인한다.</summary>
+    internal IEnumerator WaitForBoardArt()
+    {
+        if (PreparationError != null)
+        {
+            yield break;
+        }
+        if (_board == null || _board.Cells.Count == 0 || _cellViews.Count != _board.Cells.Count)
+        {
+            PreparationError = "퍼즐 셀을 화면에 준비하지 못했습니다.";
+            yield break;
+        }
+        HashSet<string> blockIds = new HashSet<string>();
+        foreach (PuzzleCell cell in _board.Cells.Values)
+        {
+            if (cell.Block != null)
+            {
+                blockIds.Add(cell.Block.GetBlockId());
+            }
+            foreach (string id in cell.generatorBlockIds)
+            {
+                blockIds.Add(id);
+            }
+        }
+        int pending = blockIds.Count + 1;
+        QueueSprite(Shape == BoardShape.Hexagon ? "hexagonCell" : "squareCell");
+        foreach (string id in blockIds)
+        {
+            QueueSprite("Block_" + id);
+        }
+
+        /// <summary><paramref name="address"/> 원화의 성공 또는 실패 콜백을 등록한다.</summary>
+        void QueueSprite(string address)
+        {
+            /// <summary><paramref name="sprite"/>의 준비 결과를 받아 남은 요청 수를 줄인다.</summary>
+            void OnReady(Sprite sprite)
+            {
+                if (sprite == null)
+                {
+                    OnFailed();
+                    return;
+                }
+                pending--;
+            }
+            /// <summary>로드하지 못한 원화 주소를 남긴다.</summary>
+            void OnFailed()
+            {
+                PreparationError = "퍼즐 원화를 불러오지 못했습니다. " + address;
+                pending--;
+            }
+            AssetManager.Instance.LoadAssetAsync(new AssetManager.AssetArguments<Sprite>
+            {
+                address = address,
+                successCallback = OnReady,
+                failedCallback = OnFailed
+            });
+        }
+        while (pending > 0 && PreparationError == null)
+        {
+            yield return null;
+        }
+        if (PreparationError != null)
+        {
+            yield break;
+        }
+        foreach (PuzzleCell cell in _board.Cells.Values)
+        {
+            PuzzleCellView tile = _cellViews[cell.Position];
+            if ((cell.CellType == CellType.Normal || cell.CellType == CellType.Generator) &&
+                (tile.SpriteRenderer == null || tile.SpriteRenderer.sprite == null))
+            {
+                PreparationError = "퍼즐 셀 원화가 표시되지 않았습니다.";
+                yield break;
+            }
+            if (cell.Block != null && (!_blockViews.TryGetValue(cell.Position, out PuzzleBlockView block) ||
+                block.SpriteRenderer == null || block.SpriteRenderer.sprite == null))
+            {
+                PreparationError = "퍼즐 블록 원화가 표시되지 않았습니다.";
+                yield break;
+            }
         }
     }
 
@@ -1261,7 +1359,7 @@ public class PuzzleBoardView : MonoBehaviour
             Vector3 targetPos = GetLocalPos(to);
             System.Action onComplete = () =>
             {
-                view.Initialize(view.GetBlockData(), to, this);
+                view.CompleteMovement(to);
                 completedCount++;
             };
             if (action.type == ViewType.Move)

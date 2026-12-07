@@ -64,7 +64,7 @@
 
 - `StageInjection`은 Rule 제한 시간을 `ObjectiveManager.IsValidTimeLimit`로 검증한다. NaN·Infinity·음수·int 틱 범위 초과는 로그를 남기고 진입을 중단한다. 0은 무제한이며 대전 시간은 `GameSpec.BattleDurationSeconds`를 사용한다.
 - Stage는 양수 `stage_width`/`stage_height`, null이 아닌 `cells`, 각 셀의 `0 <= x < stage_width`, `0 <= y < stage_height`를 요구한다. `HasValidCoordinates`는 일반 로드·리플레이·보드 직접 초기화에서 공통 사용한다.
-- 새 기록은 `numericRuleVersion: 1`을 저장한다. 버전 0은 유효한 입력 범위 내에서 이전 시간·점수 계산을 재현한다. 알 수 없는 버전은 로드와 재생에서 거부한다. 새 버전의 계산 정책은 [수치 경계와 시간 변환](INGAME-VIEW-AND-BATTLE.md#수치-경계와-시간-변환)을 참고한다.
+- 새 기록은 `numericRuleVersion: 2`로 세 퍼즐 모두 대전의 마지막 틱까지 득점한다. 버전 0은 이전 실수 시간·점수 계산을, 0·1은 당시의 마지막 틱 판정을 재현한다. 알 수 없는 버전은 로드와 재생에서 거부한다. 새 버전의 계산 정책은 [수치 경계와 시간 변환](INGAME-VIEW-AND-BATTLE.md#수치-경계와-시간-변환)을 참고한다.
 
 ### inputType 값 (문자열 목록 → InputType 플래그)
 JSON에는 **가독성을 위해 문자열 목록**으로 두고, 게임 로직에서는 `Block` 생성자가 `Enum.TryParse`로 `InputType` 플래그(int)로 변환한다. 보드는 이 플래그로 조작 가능 여부를 게이팅한다.

@@ -1,6 +1,4 @@
-﻿using System.Collections.Generic;
-using System.IO;
-using Puzzle.Core;
+﻿using Puzzle.Core;
 using TMPro;
 using UnityEngine;
 
@@ -9,7 +7,14 @@ public class LobbyMain : MonoBehaviour
 {
     [SerializeField] private TMP_Text _statusText;
     [SerializeField] private LobbyDefenseBoard.StagePlan[] _defenseStages = LobbyDefenseBoard.DefaultStages();
+    private static bool _checkedLegacyReplays;
     private bool _ready;
+    /// <summary>로비 조작 화면 또는 시작 오류 안내가 표시될 준비를 마쳤는지 반환한다.</summary>
+    internal bool CanDismissLoadingScreen { get; private set; }
+
+    /// <summary>새 플레이 세션의 첫 로비에서 이전 파일을 한 번 확인하도록 초기화한다.</summary>
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetReplayMigration() => _checkedLegacyReplays = false;
 
     /// <summary>로비 탭이 열리면 방치형 전장을 표시하고 방어전을 시작하거나 이어간다.</summary>
     private System.Collections.IEnumerator Start()
@@ -24,15 +29,33 @@ public class LobbyMain : MonoBehaviour
         Vector2 lobbyPosition = _statusText.rectTransform.anchoredPosition;
         _statusText.rectTransform.anchoredPosition = Vector2.zero;
         yield return Main.Instance.EnsureLobbyData(_statusText);
+        if (!_checkedLegacyReplays)
+        {
+            _statusText.text = "이전 대전 기록을 정리하는 중…";
+            yield return ReplayStorage.MigrateLegacyRecords();
+            _checkedLegacyReplays = true;
+        }
+        _statusText.text = string.Empty;
         _statusText.rectTransform.anchoredPosition = lobbyPosition;
-        LobbyDefenseView field = LobbyDefenseView.Create(_statusText, CameraController.MainCamera, _defenseStages);
-        if (field == null)
+        try
+        {
+            LobbyDefenseView field = LobbyDefenseView.Create(_statusText, CameraController.MainCamera, _defenseStages);
+            if (field != null)
+            {
+                LobbyNavigation.Create(_statusText, field);
+                _ready = true;
+            }
+        }
+        catch (System.Exception exception)
+        {
+            Debug.LogException(exception);
+            _statusText.text = "로비 전장을 준비하지 못했습니다. 게임을 다시 실행해 주세요.";
+        }
+        if (!_ready)
         {
             _statusText.rectTransform.anchoredPosition = Vector2.zero;
-            yield break;
         }
-        LobbyNavigation.Create(_statusText, field);
-        _ready = true;
+        CanDismissLoadingScreen = true;
     }
 
     /// <summary>호환 기록을 찾아 튜토리얼 또는 상대 대전을 준비하고 게임 씬으로 이동한다.</summary>
@@ -54,36 +77,9 @@ public class LobbyMain : MonoBehaviour
             _statusText.text = "게임을 준비하지 못했습니다. 다시 시도해 주세요.";
             return;
         }
-        string warning = GetBlockadeWarning();
-        if (warning != null)
-        {
-            DomainManager.Instance.OpenPopup("PopupReady", popup => popup.GetComponent<PopupReady>().ShowBlockade(warning));
-            return;
-        }
-        if (PlayerLives.TrySpend(now))
+        if (StageInjection.Instance.TryRequestPaidEntry())
         {
             Main.Instance.MoveScene(SceneEnum.LobbyScene, SceneEnum.GameScene);
-        }
-    }
-
-    /// <summary>로컬 기록 경로를 파일명 순으로 정렬해 <paramref name="files"/>에 반환한다.</summary>
-    internal static bool TryGetReplayFiles(out string[] files)
-    {
-        files = System.Array.Empty<string>();
-        try
-        {
-            files = Directory.GetFiles(ReplayStorage.GetReplayDirectoryPath(), "replay_*.json");
-            System.Array.Sort(files, System.StringComparer.Ordinal);
-            return true;
-        }
-        catch (DirectoryNotFoundException)
-        {
-            return true;
-        }
-        catch (System.Exception exception) when (exception is IOException || exception is System.UnauthorizedAccessException)
-        {
-            Debug.LogWarning($"[LobbyMain] 리플레이 목록을 읽지 못했습니다. {exception.Message}");
-            return false;
         }
     }
 
@@ -96,27 +92,20 @@ public class LobbyMain : MonoBehaviour
             Debug.LogError("[LobbyMain] 현재 방어선 배치를 준비하지 못했습니다.");
             return false;
         }
-        Dictionary<string, GameSpec> rules = new Dictionary<string, GameSpec>();
-        bool readable = TryGetReplayFiles(out string[] files);
+        bool readable = ReplayStorage.TryLoadLatest(out ReplayData[] records);
         if (!readable && ruleAddress == null)
         {
             return false;
         }
-        for (int i = files.Length - 1; i >= 0; i--)
+        foreach (ReplayData candidate in records)
         {
-            ReplayData candidate = ReplayStorage.Load(files[i]);
             if (candidate == null || (ruleAddress != null && candidate.ruleAddress != ruleAddress) ||
                 candidate.mode != GameMode.Battle || candidate.timeLimit != GameSpec.BattleDurationSeconds)
             {
                 continue;
             }
-            if (!rules.TryGetValue(candidate.ruleAddress, out GameSpec spec))
-            {
-                StageInjection.TryBuildRuleSpec(candidate.ruleAddress, GameMode.Battle, out spec);
-                rules.Add(candidate.ruleAddress, spec);
-            }
-            if (spec == null || !candidate.HasCompatibleBattleRules(spec.pivotSettings, spec.rule.puzzleType == PuzzleType.Link) ||
-                (!string.IsNullOrEmpty(candidate.ruleFingerprint) && candidate.ruleFingerprint != spec.RuleFingerprint))
+            if (!TryRestoreBattleSpec(candidate, out GameSpec spec) ||
+                !candidate.HasCompatibleBattleRules(spec.pivotSettings, spec.rule.puzzleType))
             {
                 continue;
             }
@@ -130,13 +119,8 @@ public class LobbyMain : MonoBehaviour
             {
                 continue;
             }
-            if (!StageInjection.TryResolveStage(candidate.stageAddress, candidate.stageJson, out spec.stageData))
-            {
-                continue;
-            }
             spec.PlayerDefense = playerDefense;
             spec.OpponentDefense = opponentDefense;
-            spec.randomSeed = candidate.randomSeed;
             spec.rule.timeLimit = GameSpec.BattleDurationSeconds;
             StageInjection.Instance.SetPreparedBattle(candidate, spec);
             return true;
@@ -156,26 +140,17 @@ public class LobbyMain : MonoBehaviour
         return true;
     }
 
-    /// <summary>상대와 겨룰 때 양쪽의 봉쇄 여부를 확인해 시작 전에 표시할 안내를 반환한다.</summary>
-    internal static string GetBlockadeWarning()
+    /// <summary><paramref name="record"/>의 규칙 해시를 확인하고 당시 맵을 복원한 대전 사양을 <paramref name="spec"/>에 반환한다.</summary>
+    internal static bool TryRestoreBattleSpec(ReplayData record, out GameSpec spec)
     {
-        if (StageInjection.Instance.GetReplayData() == null)
+        if (!StageInjection.TryBuildRuleSpec(record.ruleAddress, GameMode.Battle, out spec))
         {
-            return null;
+            return false;
         }
-        GameSpec spec = StageInjection.Instance.GetGameSpec();
-        bool playerBlocked = spec.PlayerDefense != null && spec.PlayerDefense.RouteLength < 0;
-        bool opponentBlocked = spec.OpponentDefense != null && spec.OpponentDefense.RouteLength < 0;
-        if (!playerBlocked && !opponentBlocked)
+        if (!string.IsNullOrEmpty(record.ruleFingerprint) && record.ruleFingerprint != spec.RuleFingerprint)
         {
-            return null;
+            return false;
         }
-        string side = playerBlocked ? "내 방어선" : "상대 방어선";
-        if (playerBlocked && opponentBlocked)
-        {
-            side = "양쪽 방어선";
-        }
-        return side + "의 입구와 출구 사이가 막혀 있어요.\n이 배치로 시작할까요?";
+        return StageInjection.TryResolveStage(record.stageAddress, record.stageJson, out spec.stageData);
     }
-
 }

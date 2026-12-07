@@ -101,6 +101,9 @@ internal sealed partial class LobbyNavigation
     private CanvasGroup _tabInput;
     private RectTransform _placementBar;
     private RectTransform _placementSafeArea;
+    private RectTransform _siegePrompt;
+    private Button _cancelSiege;
+    private CanvasGroup _placementControls;
     private TMP_Text _placementHint;
     private Vector2 _placementViewportSize;
     private float _placementStep;
@@ -127,6 +130,7 @@ internal sealed partial class LobbyNavigation
         _placementBar = JellyPanel("PlacementMode", _root, 0, 0, 1, 0, Lagoon);
         _placementBar.pivot = new Vector2(.5f, 0);
         _placementSafeArea = Box("SafeArea", _placementBar, 0, 0, 1, 1);
+        _placementControls = _placementSafeArea.gameObject.AddComponent<CanvasGroup>();
         RectTransform strip = Box("PlacementGuide", _placementSafeArea, 0, .80f, 1, 1);
         _placementHint = Label(strip, "", .025f, .08f, .78f, .92f, 25);
         _placementHint.color = Pearl;
@@ -173,10 +177,46 @@ internal sealed partial class LobbyNavigation
         _historyEntry.SetActive(!placing && _current == MainPage && _target == MainPage);
         _tabInput.gameObject.SetActive(!placing);
         _placementBar.gameObject.SetActive(placing);
+        ShowSiegeConfirmation(placing && _field.AwaitingSiegeConfirmation);
         if (placing)
         {
             _placementHint.text = _field.GetPlacementHint();
             RefreshPlacementCards();
+        }
+    }
+
+    /// <summary><paramref name="visible"/>에 따라 새 봉쇄 배치의 확인창을 열거나 닫고 배치 도구의 입력을 전환한다.</summary>
+    private void ShowSiegeConfirmation(bool visible)
+    {
+        if (_siegePrompt == null)
+        {
+            if (!visible)
+            {
+                return;
+            }
+            _siegePrompt = Panel("SiegePlacementConfirmation", _root, 0, 0, 1, 1, new Color(.015f, .10f, .12f, .76f));
+            RectTransform sheet = JellyPanel("Sheet", _siegePrompt, .09f, .36f, .91f, .64f, Pearl);
+            Label(sheet, "통로를 막을까요?", .06f, .66f, .94f, .92f, 38).fontStyle = FontStyles.Bold;
+            Label(sheet, "이 칸에 놓으면 길이 막혀 적이 방어 유닛을 공격합니다.", .07f, .39f, .93f, .67f, 26);
+            _cancelSiege = CardButton(sheet, "Cancel", "취소", new Rect(.06f, .10f, .41f, .23f), 27, Mint);
+            Button confirm = CardButton(sheet, "Confirm", "배치하기", new Rect(.53f, .10f, .41f, .23f), 27, Lemon);
+            _cancelSiege.onClick.AddListener(() => _field.ResolveSiegePlacement(false));
+            confirm.onClick.AddListener(() => _field.ResolveSiegePlacement(true));
+            _cancelSiege.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnRight = confirm };
+            confirm.navigation = new Navigation { mode = Navigation.Mode.Explicit, selectOnLeft = _cancelSiege };
+            _siegePrompt.gameObject.SetActive(false);
+        }
+        if (_siegePrompt.gameObject.activeSelf == visible)
+        {
+            return;
+        }
+        _placementControls.interactable = !visible;
+        _placementControls.blocksRaycasts = !visible;
+        _siegePrompt.gameObject.SetActive(visible);
+        if (visible)
+        {
+            _siegePrompt.SetAsLastSibling();
+            _cancelSiege.Select();
         }
     }
 

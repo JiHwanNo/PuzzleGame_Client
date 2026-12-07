@@ -63,6 +63,13 @@ public class PuzzleBlockView : MonoBehaviour
         UpdateStateVisual();
     }
 
+    /// <summary>이동한 블록의 새 좌표 <paramref name="pos"/>와 선택·매칭 색을 반영한다.</summary>
+    internal void CompleteMovement(GridPos pos)
+    {
+        _gridPos = pos;
+        UpdateStateVisual();
+    }
+
     /// <summary>
     /// 모델 데이터의 상태에 맞춰 블럭의 스프라이트나 색상 등을 업데이트합니다.
     /// </summary>

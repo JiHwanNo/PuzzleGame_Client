@@ -102,11 +102,11 @@ board.FetchActions()
 
 ### 기록 흐름
 ```
-게임 시작 → StageInjection이 randomSeed 생성 → Board.Initialize(spec)에 시드 주입
+게임 시작 → PuzzleGameController.Start가 플레이어의 새 randomSeed 생성 → Board.Initialize(spec)에 시드 주입
 게임 중   → Board가 InputRecord / InputEndRecord 자동 기록
-게임 종료 → PuzzleGameController가 Finish 감지
+90초 대전 완주 → PuzzleGameController가 Finish 감지
   → board.GetRecordedInputs() + GetRecordedInputEnds()
-    → ReplayData 조립 → ReplayStorage.Save() → JSON 파일 저장
+    → 실제 board.Random.Seed로 ReplayData 조립 → ReplayStorage.Save() → 해당 퍼즐의 최신 기록 교체
 ```
 
 ### 재생 흐름 (ReplayController)
@@ -132,16 +132,16 @@ ReplayData 로드 → GameSpec 복원 (동일 Rule/Stage + 동일 시드)
 
 - `ObjectiveManager.IsValidTimeLimit`는 NaN·Infinity·음수와 정수 틱 범위 초과를 거부한다. 0은 무제한이다. 새 규칙의 최대 입력 float는 42,949,672초이며 2,147,483,600틱으로 정확히 변환된다.
 - `GetTimeLimitFrames`는 double로 초×50을 계산한다. 정수 틱과의 차이가 float 입력의 상대 표현 오차 `2^-24` 이내면 해당 정수로 보정하고, 나머지 부분 틱은 올림한다. 따라서 0.3초는 15틱, 0.301초는 16틱이다. 타이머 표시의 올림은 `RemainingSeconds`가 정수 나눗셈으로 계산한다.
-- `numericRuleVersion: 0` 기록은 `UseLegacyNumericRules`로 이전 float 곱셈·올림을 복원하므로 0.3초 기록의 16틱 종료도 유지한다. 새 기록은 버전 1이며 다른 버전은 대전 승패 비교에서 제외한다.
+- `numericRuleVersion: 0` 기록은 `UseLegacyNumericRules`로 이전 float 곱셈·올림을 복원하므로 0.3초 기록의 16틱 종료도 유지한다. 버전 1부터 정수 점수와 보정된 시간을 사용한다. 버전 2는 3매치·링크도 4,499번 틱에 성립한 매칭을 반영한 뒤 종료한다. 0·1의 재생은 당시 마지막 틱 판정을 유지한다.
 - 맵은 양수 크기와 범위 안의 셀 좌표만 허용한다. 로드와 보드 초기화에서 `StageData.HasValidCoordinates`로 검사한다. 사각형·육각형 인접 판정은 좌표를 long으로 확장한 뒤 뺄셈·절댓값을 계산한다.
 
 ## 스테이지와 90초 대전
 - `GameSpec.mode`의 기본값은 `Stage`. 목표 전체 달성 또는 Rule의 제한 시간 종료 시 끝난다.
-- `Battle`은 목표 달성으로 끝나지 않으며, 50틱/초 × 90초 = 4,500틱을 정확히 진행한다. 양쪽 보드는 진입 시 확정한 규칙과 기록 당시 맵·시드를 함께 사용한다. 배틀 HUD는 최상단 내 전장 아래에 시간 게이지와 작은 점수, 퍼즐 바로 위에 피벗을 표시한다. 양쪽 배치가 없는 기록은 퍼즐 중심으로 진행한다.
+- `Battle`은 목표 달성으로 끝나지 않으며, 50틱/초 × 90초 = 4,500틱을 정확히 진행한다. 양쪽은 같은 규칙과 맵을 사용한다. 플레이어 보드는 매 판 새 시드로 시작하고 상대 보드는 기록 당시 시드를 복원한다. 배틀 HUD는 최상단 내 전장 아래에 시간 게이지와 작은 점수, 퍼즐 바로 위에 피벗을 표시한다. 양쪽 배치가 없는 기록은 퍼즐 중심으로 진행한다.
 - `ObjectiveManager`는 시간을 정수 틱으로 관리하고 표시할 때만 초로 변환한다. 콤보/피버도 기존처럼 논리 틱을 사용한다.
 - 배틀에서는 우상단 상대 보드 아래에 점수 또는 복원 실패·불일치를 한 줄로 표시한다. 로비 관람은 저장된 내 입력을 보드 화면 없이 재생해 상대 전장에 전달한다.
 - 개별 스테이지에서는 조작법·목표 진행도와 남은 시간·점수 배지를 표시한다. 배틀 중에는 상시 안내를 숨기고 마지막 5초를 시간 게이지에서 알린다.
-- 대전 종료 시 승리/패배/무승부와 양쪽 점수를 표시한다. 첫 기록 도전이면 본인 점수를 표시한다. 두 모드 모두 기록 저장 후 결과 화면에서 같은 시드·상대로 재도전하거나 로비로 돌아갈 수 있다. 저장 실패도 결과 화면에 표시한다.
+- 대전 종료 시 승리/패배/무승부와 양쪽 점수를 표시한다. 첫 기록 도전이면 본인 점수를 표시한다. 90초 완주 기록만 해당 퍼즐의 최신 기록으로 저장하며 실패하면 결과 화면에 알린다. 재도전은 같은 규칙·맵·상대로 내 보드를 새 시드에서 시작한다.
 - 기록의 종료 틱·최종 점수가 재생 결과와 다르면 오류 상태를 표시하고 승패 비교에서 제외한다.
 - `PuzzleGameController.ShowRoundResult`는 판 종료 또는 시작 실패 시 `GameUI`를 숨긴다. `RoundResult`의 청록 딤 위 민트색 카드에 결과와 노란 **다시 도전**, 하늘색 **로비로** 버튼을 표시한다.
 

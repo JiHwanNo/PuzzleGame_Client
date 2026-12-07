@@ -304,10 +304,7 @@ public class Main : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// 지정된 씬으로 이동하며, 이전 씬은 언로드합니다.
-    /// </summary>
-    /// <param name="loadScene">로드할 대상 씬</param>
+    /// <summary>공용 로딩 화면을 거쳐 <paramref name="preScene"/>에서 <paramref name="nextScene"/>으로 이동한다.</summary>
     internal void MoveScene(SceneEnum preScene, SceneEnum nextScene)
     {
         if (_isMovingScene)
@@ -322,22 +319,34 @@ public class Main : MonoBehaviour
     /// <summary>이전 씬 <paramref name="pre"/>를 정리하고 다음 씬 <paramref name="next"/>가 활성화될 때까지 작업과 진행률을 표시한다.</summary>
     private IEnumerator CoMoveScene(SceneEnum pre, SceneEnum next)
     {
-
-        // 0. 열려있는 모든 도메인(팝업, 탭) 정리
+        string loadingName = SceneEnum.LoadingScene.ToString();
+        string nextName = next.ToString();
+        if (!Application.CanStreamedLevelBeLoaded(loadingName) || !Application.CanStreamedLevelBeLoaded(nextName))
+        {
+            Debug.LogError($"[씬 전환] {loadingName} 또는 {nextName} 씬을 불러올 수 없습니다.");
+            _isMovingScene = false;
+            yield break;
+        }
+        yield return SceneManager.LoadSceneAsync(loadingName, LoadSceneMode.Additive);
+        LoadingScreen loading = FindAnyObjectByType<LoadingScreen>();
+        if (loading == null)
+        {
+            Debug.LogError("[씬 전환] 로딩 화면의 LoadingScreen을 찾을 수 없습니다.");
+            yield return SceneManager.UnloadSceneAsync(loadingName);
+            _isMovingScene = false;
+            yield break;
+        }
+        // 첫 로딩 화면이 그려진 뒤 이전 화면의 팝업과 탭을 정리한다.
+        yield return null;
         if (DomainManager.Instance != null)
         {
             DomainManager.Instance.CloseAll();
         }
-
-        // 1. 로딩 씬 로드
-        AsyncOperation loadingOp = SceneManager.LoadSceneAsync(SceneEnum.LoadingScene.ToString(), LoadSceneMode.Additive);
-        yield return loadingOp;
-        LoadingScreen loading = FindFirstObjectByType<LoadingScreen>();
         bool prepareLobby = next == SceneEnum.LobbyScene && !_lobbyDataReady;
         // 이전 씬 정리와 목적 씬 로드를 한 단계씩, 첫 로비의 카탈로그와 XML 두 개를 각각 한 단계로 센다.
         int totalSteps = prepareLobby ? 5 : 2;
 
-        // 2. 이전 씬과 풀의 인스턴스를 정리한 뒤 원본 에셋을 해제합니다.
+        // 이전 씬과 풀의 인스턴스를 정리한 뒤 원본 에셋을 해제한다.
         if (pre != SceneEnum.None)
         {
             AsyncOperation unloadOp = SceneManager.UnloadSceneAsync(pre.ToString());
@@ -352,10 +361,10 @@ public class Main : MonoBehaviour
             yield return EnsureLobbyData(loading.Caption, completed => loading.SetProgress((1f + completed) / totalSteps));
         }
 
-        // 3. 다음 씬 비동기 로드 (활성화 대기)
+        // 목적 씬의 로드 진행량을 표시하고, 활성화 후에도 화면 준비를 기다린다.
         string destination = GetSceneLabel(next);
         loading.Caption.text = destination + " 화면을 불러오는 중…";
-        AsyncOperation nextOp = SceneManager.LoadSceneAsync(next.ToString(), LoadSceneMode.Additive);
+        AsyncOperation nextOp = SceneManager.LoadSceneAsync(nextName, LoadSceneMode.Additive);
         nextOp.allowSceneActivation = false;
 
         while (nextOp.progress < 0.9f)
@@ -364,20 +373,36 @@ public class Main : MonoBehaviour
             yield return null;
         }
 
-        // 4. 다음 씬 활성화
         loading.SetProgress((totalSteps - 1 + 0.9f) / totalSteps);
         loading.Caption.text = destination + " 화면을 여는 중…";
         nextOp.allowSceneActivation = true;
         yield return nextOp;
+        if (next == SceneEnum.GameScene)
+        {
+            loading.Caption.text = "퍼즐 블록을 준비하는 중…";
+            PuzzleGameController game = FindAnyObjectByType<PuzzleGameController>();
+            while (game != null && game.isActiveAndEnabled && !game.CanDismissLoadingScreen)
+            {
+                yield return null;
+            }
+        }
+        else if (next == SceneEnum.LobbyScene)
+        {
+            loading.Caption.text = "대전 기록과 로비 전장을 준비하는 중…";
+            LobbyMain lobby = FindAnyObjectByType<LobbyMain>();
+            while (lobby != null && lobby.isActiveAndEnabled && !lobby.CanDismissLoadingScreen)
+            {
+                yield return null;
+            }
+        }
         loading.SetProgress(1f);
-        loading.Caption.text = destination + " 준비 완료";
+        loading.Caption.text = destination + " 화면을 여는 중…";
         // 로딩 캔버스가 마지막 게이지와 안내를 한 프레임 그린 뒤 닫는다.
         yield return null;
 
-        // 5. 로딩 씬 언로드
-        AsyncOperation unloadLoadingOp = SceneManager.UnloadSceneAsync(SceneEnum.LoadingScene.ToString());
-        yield return unloadLoadingOp;
-
+        // 공용 캔버스가 닫히고 원화를 해제한 후 목적 씬의 조작과 카운트다운을 허용한다.
+        loading.Close();
+        yield return SceneManager.UnloadSceneAsync(loadingName);
         _curScene = next;
         _isMovingScene = false;
     }
@@ -482,6 +507,7 @@ public class Main : MonoBehaviour
         retry.targetGraphic = surface;
         bool requested = false;
         retry.onClick.AddListener(() => requested = true);
+        retry.Select();
         yield return new WaitUntil(() => requested);
         control.SetActive(false);
         Destroy(control);

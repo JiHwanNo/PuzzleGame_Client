@@ -99,11 +99,18 @@ public class DomainManager : MonoBehaviour
     /// </summary>
     /// <param name="popupName">팝업 이름 (Resources 경로: "Prefab/UI/Popup/{popupName}")</param>
     /// <param name="onOpened">팝업 열림 완료 시 콜백</param>
-    public void OpenPopup(string popupName, Action<PopupBase> onOpened = null)
+    public void OpenPopup(string popupName, Action<PopupBase> onOpened = null) => OpenPopup(popupName, onOpened, false);
+
+    /// <summary><paramref name="popupName"/>을 열고 <paramref name="onOpened"/>에 알리며, <paramref name="singleInstance"/>이면 이미 열렸거나 생성 중인 팝업은 다시 만들지 않는다.</summary>
+    public void OpenPopup(string popupName, Action<PopupBase> onOpened, bool singleInstance)
     {
         if (_activePopupController == null)
         {
             Debug.LogError("[DomainManager] 활성화된 PopupController가 없습니다.");
+            return;
+        }
+        if (singleInstance && IsOpen(popupName))
+        {
             return;
         }
 
@@ -122,7 +129,7 @@ public class DomainManager : MonoBehaviour
             }
         }
 
-        _activePopupController.CreatePopup(popupName, OnPopupCreated);
+        _activePopupController.CreatePopup(popupName, OnPopupCreated, singleInstance);
     }
 
     /// <summary>
@@ -204,6 +211,10 @@ public class DomainManager : MonoBehaviour
     /// </summary>
     public void CloseAll()
     {
+        foreach (PopupController controller in _popupControllers.Values)
+        {
+            controller.CancelPendingPopups();
+        }
         for (int i = _domainStack.Count - 1; i >= 0; i--)
         {
             RemoveDomainAt(i);

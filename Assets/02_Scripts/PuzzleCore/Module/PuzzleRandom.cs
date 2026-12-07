@@ -14,6 +14,9 @@ namespace Puzzle.Core
         /// <summary> 설정된 시드값 </summary>
         private int _seed;
 
+        /// <summary>현재 난수열을 재현할 때 사용할 시드다.</summary>
+        public int Seed => _seed;
+
         /// <summary>
         /// 특정 시드값을 사용하여 난수 생성기를 초기화합니다.
         /// </summary>

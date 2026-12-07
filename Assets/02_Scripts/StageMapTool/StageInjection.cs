@@ -36,6 +36,38 @@ public class StageInjection
     /// <summary> 상대방 리플레이 데이터 (null이면 리플레이 없음) </summary>
     private ReplayData _replayData;
 
+    // 같은 판의 준비 실패 후 재시도에는 비용을 유지하고, 다른 사양이나 무료 재도전으로 넘기지 않는다.
+    private GameSpec _pendingEntry;
+
+    /// <summary>로비에서 준비한 판의 입장 비용을 확인하고 보드가 준비될 때 차감하도록 예약한다.</summary>
+    internal bool TryRequestPaidEntry()
+    {
+        SpendingCosts costs = SpendingCosts.Current;
+        long now = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (_gameSpec == null || costs == null || PlayerLives.GetRemaining(now, out _) < costs.PuzzleEntryLives)
+        {
+            return false;
+        }
+        _pendingEntry = _gameSpec;
+        return true;
+    }
+
+    /// <summary>현재 보드의 로비 입장 예약이 있을 때만 라이프를 한 번 차감한다.</summary>
+    internal bool TryConfirmBattleEntry()
+    {
+        if (_pendingEntry == null || _pendingEntry != _gameSpec)
+        {
+            _pendingEntry = null;
+            return true;
+        }
+        if (!PlayerLives.TrySpend(System.DateTimeOffset.UtcNow.ToUnixTimeSeconds()))
+        {
+            return false;
+        }
+        _pendingEntry = null;
+        return true;
+    }
+
     /// <summary>
     /// 현재 보관 중인 게임 사양서 객체를 반환합니다.
     /// </summary>
@@ -113,7 +145,6 @@ public class StageInjection
             return false;
         }
 
-        _gameSpec.randomSeed = new System.Random().Next();
         return true;
     }
 
@@ -134,7 +165,6 @@ public class StageInjection
             return false;
         }
         _replayData = null;
-        _gameSpec.randomSeed = new System.Random().Next();
         return true;
     }
 
@@ -236,7 +266,7 @@ public class StageInjection
         return true;
     }
 
-    /// <summary><paramref name="opponent"/>와 같은 맵과 시드로 완성한 <paramref name="spec"/>을 게임 씬에 전달한다.</summary>
+    /// <summary><paramref name="opponent"/>의 입력 기록과 같은 맵으로 준비한 <paramref name="spec"/>을 게임 씬에 전달한다.</summary>
     internal void SetPreparedBattle(ReplayData opponent, GameSpec spec)
     {
         _ruleAddress = opponent.ruleAddress;
@@ -280,7 +310,6 @@ public class StageInjection
         }
 
         _gameSpec.stageData = stageData;
-        _gameSpec.randomSeed = new System.Random().Next();
         return true;
     }
 

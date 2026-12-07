@@ -103,7 +103,7 @@ for (int i = 0; i < 10; i++)
 - [ ] **`Dictionary`/`HashSet` 순회 순서에 의존하는 로직 금지** → `List` + 명시적 정렬.
 - [ ] `float == float` 직접 비교 금지 → `Mathf.Approximately` 또는 정수 프레임.
 - [ ] 프레임 전진은 **`FixedUpdate`**에서만.
-- [ ] 허용 영역(View 애니메이션, UI 연출, 시드 생성, 파일명 타임스탬프)은 예외. 상세: `ARCHITECTURE.md` §4.
+- [ ] 허용 영역(View 애니메이션, UI 연출, 시드 생성, 리플레이 기록 일시)은 예외. `ARCHITECTURE.md` §5의 결정론 규칙을 따른다.
 
 ## 3. Known Pitfalls (AGENTS.md 주의사항)
 

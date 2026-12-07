@@ -10,9 +10,10 @@ public sealed class LoadingScreen : MonoBehaviour
     [SerializeField] private Image _fill;
     [SerializeField] private TMP_Text _caption;
 
-    private static readonly string[] ArtNames = { "CastleTrail", "FireflyForest", "LilyVoyage", "KiteHill", "CrystalGrotto" };
-    private static readonly System.Random ArtRandom = new System.Random();
-    private static int _lastArt = -1;
+    private const int ArtworkCount = 5;
+    private static readonly System.Random _artRandom = new System.Random();
+    private static int _lastArt;
+    private Texture2D _texture;
     private Vector2Int _viewport;
     private Rect _insets;
 
@@ -21,27 +22,43 @@ public sealed class LoadingScreen : MonoBehaviour
     /// <summary>직전 장면을 제외한 후보 중 균등하게 뽑고 첫 프레임의 화면 크기를 적용한다.</summary>
     private void Awake()
     {
-        int artIndex;
-        if (_lastArt < 0)
+        int choices = _lastArt == 0 ? ArtworkCount : ArtworkCount - 1;
+        int artNumber = _artRandom.Next(1, choices + 1);
+        if (_lastArt > 0 && artNumber >= _lastArt)
         {
-            artIndex = ArtRandom.Next(ArtNames.Length);
+            artNumber++;
         }
-        else
-        {
-            artIndex = ArtRandom.Next(ArtNames.Length - 1);
-            if (artIndex >= _lastArt)
-            {
-                artIndex++;
-            }
-        }
-        _lastArt = artIndex;
-        _artwork.texture = AssetManager.Instance.LoadResource<Texture2D>("Texture/Loading/" + ArtNames[artIndex]);
-        if (_artwork.texture == null)
+        _lastArt = artNumber;
+        _texture = AssetManager.Instance.LoadTransientResourceTexture($"Texture/Loading/Loading{artNumber}");
+        _artwork.texture = _texture;
+        if (_texture == null)
         {
             _artwork.color = new Color32(8, 76, 90, 255);
         }
         UpdateLayout();
     }
+
+    /// <summary>로딩 캔버스를 끄고 이번 전환에 사용한 원화를 즉시 반환한다.</summary>
+    internal void Close()
+    {
+        if (_artwork != null)
+        {
+            Canvas canvas = _artwork.canvas;
+            if (canvas != null)
+            {
+                canvas.enabled = false;
+            }
+            _artwork.texture = null;
+        }
+        if (_texture != null)
+        {
+            AssetManager.Instance.ReleaseTransientResourceTexture(_texture);
+            _texture = null;
+        }
+    }
+
+    /// <summary>외부에서 직접 씬을 닫은 경우에도 원화를 반환한다.</summary>
+    private void OnDestroy() => Close();
 
     /// <summary>화면을 접거나 회전하면서 바뀐 뷰포트와 안전 영역을 그리기 전에 반영한다.</summary>
     private void LateUpdate() => UpdateLayout();

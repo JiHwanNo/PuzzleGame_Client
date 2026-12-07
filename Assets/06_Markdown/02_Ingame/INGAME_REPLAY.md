@@ -4,15 +4,15 @@
 
 ## 기록 흐름
 
-1. `StageInjection`이 준비한 `GameSpec`의 시드로 보드를 초기화한다.
+1. `PuzzleGameController.Start`는 매 판 시작할 때 `GameSpec.randomSeed`에 새 시드를 넣어 내 보드를 초기화한다. 재도전은 같은 규칙·스테이지·상대를 사용한다.
 2. 보드는 고정 틱에서 처리한 위치 입력과 손 떼기 입력에 프레임·공통 순번을 기록한다.
-3. [PuzzleGameController](../../02_Scripts/PuzzleCore/Controller/PuzzleGameController.cs)는 종료 시 입력 목록과 시드, 스테이지 스냅샷, 대전 피벗 설정, 규칙 버전, 종료 틱·점수를 모아 `ReplayStorage.Save()`에 전달한다.
+3. [PuzzleGameController](../../02_Scripts/PuzzleCore/Controller/PuzzleGameController.cs)는 90초 대전 완주 시 입력 목록과 `_board.Random.Seed`, 퍼즐 종류, 스테이지 스냅샷, 피벗 설정, 규칙 버전, 종료 틱·점수를 모아 `ReplayStorage.Save`로 해당 퍼즐의 최신 기록을 교체한다.
 
 ## 재생 흐름
 
-1. [ReplayController.Initialize](../../02_Scripts/PuzzleCore/Controller/ReplayController.cs)는 Rule 주소를 읽고, 기록의 `stageJson`을 우선 사용한다. 이 필드가 없으면 원래 스테이지 주소를 읽는다. 시드와 기록 당시 계산 규칙으로 별도 보드를 초기화한다.
+1. [ReplayController.Initialize](../../02_Scripts/PuzzleCore/Controller/ReplayController.cs)는 Rule 주소를 읽고, 기록의 `stageJson`을 우선 사용한다. 이 필드가 없으면 원래 스테이지 주소를 읽는다. 상대 재생과 로비 관람 모두 기록의 시드와 계산 규칙으로 별도 보드를 초기화한다.
 2. `PuzzleGameController.FixedUpdate()`에서 호출하는 `AdvanceFrame()`은 해당 틱의 입력을 순서대로 주입하고 보드와 피벗을 전진시킨 뒤 프레임 수를 늘린다.
-3. 현재 형식은 보드의 종료 상태와 실제 재생 틱·점수를 기록과 대조한다. 그 결과는 `HasValidResult`에서 확인한다.
+3. 90초 배틀의 틱은 0~4,499번이다. 수치 버전 2는 세 모드 모두 마지막 틱에 성립한 매칭까지 득점하고, 구형 기록은 해당 버전의 판정을 유지한다. 현재 형식은 보드의 종료 상태와 실제 재생 틱·점수를 기록과 대조한다. 그 결과는 `HasValidResult`에서 확인한다.
 
 ## ReplayController 배치
 

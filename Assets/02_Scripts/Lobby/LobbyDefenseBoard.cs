@@ -842,7 +842,7 @@ internal sealed class LobbyDefenseBoard
             if (_preview[monster.Cell] < 0)
             {
                 PreviewSiege = true;
-                cutsRoute |= _distance[monster.Cell] >= 0;
+                cutsRoute |= !Finished && _distance[monster.Cell] >= 0;
             }
         }
         PreviewCutsRoute = cutsRoute;

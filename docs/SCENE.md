@@ -10,9 +10,9 @@
 |---|---|---|
 | SharedScene 로드·빌드 환경 확인·씬 전환·앱 비활성 시간 기록·종료 정리 | [Main.cs](../Assets/02_Scripts/Manager/Main.cs) | `SceneEnum`, `AutoCreate`, `ReadBuildEnvironment`, `MoveScene`, `CoMoveScene`, `EnsureLobbyData`, `IsMovingScene`, `AwayClock.SetInactive`, `OnApplicationPause`, `OnApplicationFocus`, `OnApplicationQuit` |
 | 타이틀 첫 화면·텍스트 로고 연출·로딩 진입 | [TitleMain.cs](../Assets/02_Scripts/Title/TitleMain.cs) | `OnEnable`, `SetOpeningCameraColor`, `Start`, `OnDisable` |
-| 로딩마다 원화 한 장 로드·화면 비율에 맞춘 표시 범위 조정·안전 영역과 진행 표시 | [LoadingScreen.cs](../Assets/02_Scripts/Title/LoadingScreen.cs) | `Awake`, `UpdateLayout`, `SetProgress`, `Caption` |
-| 로비 튜토리얼·대전 진입 | [LobbyMain.cs](../Assets/02_Scripts/Lobby/LobbyMain.cs) | `OnClickPlay`, `PrepareBattle` |
-| 에셋 로딩 요청 공유·캐시·해제 | [AssetManager.cs](../Assets/02_Scripts/Manager/AssetManager.cs) | `RefreshCatalogs`, `ReadStartupText`, `LoadAsset`, `LoadAssetAsync`, `MarkPersistent`, `ReleaseAll` |
+| 로딩마다 원화 한 장 로드·화면 비율에 맞춘 표시 범위 조정·안전 영역과 진행 표시 | [LoadingScreen.cs](../Assets/02_Scripts/Title/LoadingScreen.cs) | `Awake`, `UpdateLayout`, `SetProgress`, `Caption`, `Close` |
+| 로비 튜토리얼·대전 진입 | [LobbyMain.cs](../Assets/02_Scripts/Lobby/LobbyMain.cs) | `OnClickPlay`, `PrepareBattle`, `CanDismissLoadingScreen` |
+| 에셋 로딩 요청 공유·캐시·해제 | [AssetManager.cs](../Assets/02_Scripts/Manager/AssetManager.cs) | `RefreshCatalogs`, `ReadStartupText`, `LoadAsset`, `LoadAssetAsync`, `LoadTransientResourceTexture`, `ReleaseTransientResourceTexture`, `MarkPersistent`, `ReleaseAll` |
 | 오브젝트 풀 대여·반환·씬 전환 시 정리 | [PoolManager.cs](../Assets/02_Scripts/Manager/PoolManager.cs) | `Get`, `Release`, `ClearIfCreated`, `Clear` |
 | 메인 카메라 접근·중복 처리 | [CameraController.cs](../Assets/02_Scripts/CameraController.cs) | `MainCamera` |
 | 사운드 매니저 틀 (스텁) | [SoundManager.cs](../Assets/02_Scripts/Manager/SoundManager.cs) | `Awake` |
@@ -54,13 +54,13 @@
 
 ```
 Main.MoveScene(preScene, nextScene)
-  → DomainManager.CloseAll()  ← 모든 팝업/탭 닫기
-    → LoadingScene Additive 로드
+  → LoadingScene Additive 로드 후 로딩 화면 첫 프레임 표시
+    → DomainManager.CloseAll()로 이전 화면의 팝업과 탭 닫기
       → preScene 언로드 후 기존 풀 정리 및 비영구 에셋 해제
         → 첫 로비라면 카탈로그·소비 비용표·카드 정보를 확인한 뒤 nextScene 비동기 로드
           → 90% 대기
             → nextScene 활성화
-              → LoadingScene 언로드
+              → 목적 화면의 준비 또는 오류 안내 확인 후 로딩 원화 반환 및 LoadingScene 언로드
 ```
 
 - `_isMovingScene` 플래그로 중복 호출 방지.
@@ -102,10 +102,10 @@ Main.MoveScene(preScene, nextScene)
 | `LoadGameObjectFromResources(path, parent?)` | 동기 프리팹 인스턴스 생성 |
 | `LoadGameObjectFromResourcesAsync(AssetArguments<GameObject>, parent?)` | 비동기 프리팹 인스턴스 생성 |
 | `MarkPersistent(address)` | 씬 전환 시에도 캐시 유지할 에셋 등록 |
-| `ReleaseAll()` | Persistent 제외 전체 에셋 캐시 해제 (씬 전환 시 Main에서 호출) |
+| `ReleaseAll()` | 비영구 Addressables 핸들 해제와 이전 씬의 비동기 프리팹 요청 취소 |
 
 - 공유 요청: `_requests` (주소 → 로딩 핸들·완료 결과·대기 콜백). 동기/비동기 호출이 같은 주소의 핸들을 공유하며 타입 불일치는 오류로 반환한다.
-- `AssetArguments<T>`: `address`, `successCallback`, `failedCallback` 구조체
+- 시작 XML 동시 요청은 같은 원문을 받고, 프리팹의 비동기 요청은 원본 로드를 공유한다. 씬이 바뀌거나 요청 화면이 닫히면 늦은 팝업 생성을 취소한다.
 - `LoadAsset<T>`: 빈 주소 전달 시 `Debug.LogError` 출력 후 `default` 반환
 - `ReleaseAll()`: 영구 주소를 제외한 완료 캐시와 진행 중인 요청을 분리·해제하고, 취소된 요청에는 실패 콜백을 전달한다. 실패한 로드는 핸들을 해제하여 재시도할 수 있다.
 
@@ -114,6 +114,7 @@ Main.MoveScene(preScene, nextScene)
 |------|-----------|
 | 팝업 프리팹 | `Prefab/UI/Popup/{팝업이름}` |
 | 블럭 스프라이트 | `Block_{blockId}` |
+| 로딩 원화 | `Texture/Loading/Loading1` ~ `Loading5`. 공용 화면이 닫히면 마지막 참조를 반환하고 언로드한다. |
 | 셀 프리팹 | `Prefab/Puzzle/CellPrefab` |
 | 블럭 프리팹 | `Prefab/Puzzle/BlockPrefab` |
 | Rule JSON | Addressable에 등록된 이름 |
@@ -154,7 +155,7 @@ Main.MoveScene(preScene, nextScene)
 ```
 LobbyMain.OnClickPlay()
   → LobbyMain.PrepareBattle(null)로 GameSpec과 상대 기록 준비
-  → PlayerLives.TrySpend 성공 시 Main.MoveScene(LobbyScene, GameScene)
+  → 입장 비용 확인·예약 후 Main.MoveScene(LobbyScene, GameScene)
 ```
 
 ### GameScene
@@ -163,11 +164,10 @@ PuzzleGameController.Start()
   → StageInjection.GetGameSpec()
     → puzzleType에 따라 Board 생성 (ThreeMatch/Link/TapMatch)
       → board.Initialize(gameSpec) (GameSpec.randomSeed 적용)
-        → boardView.DrawBoard(board)
-          → 게임 루프 시작
-  → StageInjection.GetReplayData()
-    → (리플레이 있으면) ReplayController.Initialize(replayData)
-      → 리플레이 보드 생성 + 우측 상단 축소 배치 + 자동 재생
+        → 보드 뷰 준비 및 상대가 있으면 ReplayController.Initialize(replayData)
+          → 필수 보드와 스프라이트 준비 확인 후 공용 로딩 종료
+            → StageInjection.TryConfirmBattleEntry()로 로비 입장만 차감
+              → 3·2·1이 끝나면 입력·양쪽 보드·전장 틱 시작
 
 PuzzleGameController.Update()
   → BoardState.Finish 감지

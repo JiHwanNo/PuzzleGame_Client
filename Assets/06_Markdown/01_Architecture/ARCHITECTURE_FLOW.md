@@ -7,10 +7,10 @@
 | 단계 | 호출 경로와 데이터 |
 |---|---|
 | 앱 시작 | `TitleScene`에서 시작한다. `Main.AutoCreate()`가 공용 `SharedScene`을 추가 로드하고, `TitleMain.Start()`의 연출이 끝나면 `Main.MoveScene`이 `LoadingScene`을 거쳐 `LobbyScene`으로 이동한다. |
-| 로비 플레이 버튼 | `LobbyMain.OnClickPlay()`가 `PrepareBattle(null)`을 호출한다. 로컬 완주 기록을 탐색해 호환되는 상대의 규칙·스테이지·시드를 적용하고, 상대가 없으면 기본 규칙으로 보드를 준비한다. `StageInjection.SetReplayData`에 상대 기록 또는 `null`을 전달하고, 라이프 차감에 성공하면 게임 씬으로 이동한다. |
+| 로비 플레이 버튼 | `LobbyMain.OnClickPlay()`가 `PrepareBattle(null)`을 호출한다. 퍼즐별 최신 완주 기록에서 호환되는 상대를 찾아 `StageInjection.SetPreparedBattle`로 규칙·맵과 기록을 전달한다. 상대가 없으면 기본 규칙으로 첫 기록을 준비한다. 입장을 예약하고 게임 씬을 연다. 필수 보드와 스프라이트가 준비된 뒤 입장 라이프를 차감하고 3초 카운트를 시작한다. |
 | 준비 팝업 | 룰렛 연출 후 `PopupReady.SpinAndStart()`가 `PrepareSelectedGame()`을 호출한다. 이때 선택된 모드로 규칙 주소를 정한다. 대전은 `LobbyMain.PrepareBattle(ruleAddress)`, 스테이지는 `StageInjection.MakeGameSpec(ruleAddress, "Stage")`를 호출한다. |
-| 게임 씬 | `PuzzleGameController`가 주입된 `GameSpec`으로 보드를 초기화하고 뷰를 그린다. 상대 기록이 있으면 `ReplayController`가 같은 논리 틱에 상대 보드를 진행한다. |
-| 종료 | `Finish`에 도달하면 `PuzzleGameController`가 로컬 리플레이 저장을 시도하고 결과를 표시한다. `OnClickRetry`는 같은 대전 조건으로 게임 씬을 다시 열고, `OnClickLobby`는 로비로 돌아간다. |
+| 게임 씬 | `PuzzleGameController.Start`가 주입된 `GameSpec`에 새 시드를 부여해 내 보드를 초기화하고 뷰를 그린다. 상대 기록이 있으면 `ReplayController`가 해당 기록의 시드와 입력을 같은 논리 틱에 재생한다. |
+| 종료 | 90초 배틀을 완주하면 `PuzzleGameController`가 해당 퍼즐의 최신 기록을 교체하고 결과를 표시한다. `OnClickRetry`는 같은 규칙·맵·상대를 유지하며 내 보드는 새 시드로 시작한다. `OnClickLobby`는 로비로 돌아간다. |
 
 씬 전환과 비동기 대전 결과 집계는 각각 [씬 관리](../../../docs/SCENE.md)와 [배틀 리그 사양](../../../docs/INGAME-BATTLE.md#배틀-리그)을 따른다.
 

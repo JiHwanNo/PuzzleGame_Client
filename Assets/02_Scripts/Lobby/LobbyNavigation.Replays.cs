@@ -1,6 +1,4 @@
-﻿using System.Collections.Generic;
-using System.Globalization;
-using System.IO;
+﻿using System.Globalization;
 using Puzzle.Core;
 using TMPro;
 using UnityEngine;
@@ -9,23 +7,14 @@ using UnityEngine.UI;
 /// <summary>로비 메인에서 지난 대전을 고르고 당시 상대 방어선의 전투를 재생한다.</summary>
 internal sealed partial class LobbyNavigation
 {
-    private const int HistoryPageSize = 4;
-    private readonly List<string> _historyPaths = new List<string>();
-    private readonly List<string> _historyTitles = new List<string>();
-    private readonly Button[] _historyRows = new Button[HistoryPageSize];
-    private string[] _historyFiles;
-    private int _unreadHistoryIndex;
     private GameObject _historyEntry;
     private CanvasGroup _historyMainInput;
     private RectTransform _historyPanel;
     private RectTransform _historyList;
     private RectTransform _historyPlayback;
     private TMP_Text _historyTitle;
-    private TMP_Text _historyPageLabel;
+    private TMP_Text _historyStatus;
     private TMP_Text _historyClock;
-    private Button _historyPrevious;
-    private Button _historyNext;
-    private int _historyPage;
     private ReplayController _historyBoard;
     private BattleSummonField _historyField;
     private BattleSummonFieldView _historyView;
@@ -70,28 +59,8 @@ internal sealed partial class LobbyNavigation
         close.Select();
         _field.ShowField(false);
         _historyList = Box("RecordList", _historyPanel, .035f, .14f, .965f, .84f);
-        _historyPageLabel = Label(_historyList, "", .18f, .04f, .82f, .15f, 25);
-        _historyPrevious = CardButton(_historyList, "PreviousRecords", "이전", new Rect(.02f, .05f, .19f, .09f), 24, Mint);
-        _historyPrevious.onClick.AddListener(PreviousHistoryPage);
-        _historyNext = CardButton(_historyList, "NextRecords", "다음", new Rect(.79f, .05f, .19f, .09f), 24, Mint);
-        _historyNext.onClick.AddListener(NextHistoryPage);
-        for (int index = 0; index < HistoryPageSize; index++)
-        {
-            int row = index;
-            float top = .98f - index * .175f;
-            _historyRows[index] = CardButton(_historyList, "Record" + index, "", new Rect(.02f, top - .14f, .96f, .14f), 28, Pearl);
-            _historyRows[index].onClick.AddListener(() => PlayHistoryRow(row));
-        }
-        _historyPage = 0;
-        _historyPaths.Clear();
-        _historyTitles.Clear();
-        bool readable = LobbyMain.TryGetReplayFiles(out _historyFiles);
-        _unreadHistoryIndex = _historyFiles.Length - 1;
-        RefreshHistoryPage();
-        if (!readable)
-        {
-            _historyPageLabel.text = "기록을 읽지 못했습니다";
-        }
+        _historyStatus = Label(_historyList, "", .05f, .04f, .95f, .15f, 25);
+        BuildHistoryRows();
     }
 
     /// <summary><paramref name="record"/>가 양쪽 방어선을 실제로 사용한 90초 완주 기록인지 확인한다.</summary>
@@ -101,84 +70,61 @@ internal sealed partial class LobbyNavigation
             record.playerDefense != null && record.playerDefense.IsValid() && record.opponentDefense != null && record.opponentDefense.IsValid();
     }
 
-    /// <summary><paramref name="record"/>의 날짜와 점수를 목록에 표시하고 날짜를 읽지 못하면 <paramref name="path"/>의 파일명을 쓴다.</summary>
-    private static string HistoryTitle(ReplayData record, string path)
+    /// <summary><paramref name="record"/>의 날짜와 점수에 <paramref name="puzzleType"/>의 이름을 붙여 기록 목록에 표시한다.</summary>
+    private static string HistoryTitle(ReplayData record, PuzzleType puzzleType)
     {
-        string date = Path.GetFileNameWithoutExtension(path);
+        string mode = puzzleType switch
+        {
+            PuzzleType.ThreeMatch => "3매치",
+            PuzzleType.Link => "링크",
+            PuzzleType.TapMatch => "탭 매치",
+            _ => record.ruleAddress
+        };
         if (System.DateTimeOffset.TryParse(record.recordedAt, CultureInfo.InvariantCulture, DateTimeStyles.None, out System.DateTimeOffset timestamp))
         {
-            date = timestamp.ToLocalTime().ToString("yyyy.MM.dd  HH:mm:ss", CultureInfo.InvariantCulture);
+            string date = timestamp.ToLocalTime().ToString("yyyy.MM.dd  HH:mm:ss", CultureInfo.InvariantCulture);
+            return $"{mode}   ·   {date}   ·   내 점수 {record.finalScore:N0}";
         }
-        return $"{date}   ·   내 점수 {record.finalScore:N0}";
+        return $"{mode}   ·   내 점수 {record.finalScore:N0}";
     }
 
-    /// <summary>이전 기록 목록 페이지를 표시한다.</summary>
-    private void PreviousHistoryPage()
+    /// <summary>모드별 최신 기록 중 양쪽 방어선과 당시 퍼즐을 복원할 수 있는 경기를 최신순으로 표시한다.</summary>
+    private void BuildHistoryRows()
     {
-        _historyPage--;
-        RefreshHistoryPage();
-    }
-
-    /// <summary>다음 기록 목록 페이지를 표시한다.</summary>
-    private void NextHistoryPage()
-    {
-        _historyPage++;
-        RefreshHistoryPage();
-    }
-
-    /// <summary>현재 페이지의 대전 날짜·점수와 이동 가능한 방향을 표시한다.</summary>
-    private void RefreshHistoryPage()
-    {
-        // 날짜순 파일에서 이번 페이지와 다음 페이지의 존재를 확인할 만큼만 읽는다.
-        int nextPageStart = (_historyPage + 1) * HistoryPageSize;
-        while (_historyPaths.Count <= nextPageStart && _unreadHistoryIndex >= 0)
+        if (!ReplayStorage.TryLoadLatest(out ReplayData[] records))
         {
-            string path = _historyFiles[_unreadHistoryIndex--];
-            ReplayData record = ReplayStorage.Load(path);
-            if (HasReplayField(record))
-            {
-                _historyPaths.Add(path);
-                _historyTitles.Add(HistoryTitle(record, path));
-            }
-        }
-        for (int row = 0; row < _historyRows.Length; row++)
-        {
-            int index = _historyPage * HistoryPageSize + row;
-            Button button = _historyRows[row];
-            bool occupied = index < _historyPaths.Count;
-            button.gameObject.SetActive(occupied);
-            if (occupied)
-            {
-                button.GetComponentInChildren<TMP_Text>().text = _historyTitles[index];
-            }
-        }
-        bool hasNext = _historyPaths.Count > nextPageStart;
-        _historyPrevious.gameObject.SetActive(_historyPage > 0 || hasNext);
-        _historyNext.gameObject.SetActive(_historyPage > 0 || hasNext);
-        _historyPrevious.interactable = _historyPage > 0;
-        _historyNext.interactable = hasNext;
-        _historyPageLabel.text = _historyPaths.Count == 0 ? "상대 전장이 기록된 대전이 없습니다" : $"{_historyPage + 1}페이지";
-    }
-
-    /// <summary><paramref name="row"/>에서 선택한 경기의 퍼즐 입력을 별도 보드에서 재생해 상대 전장에 연결한다.</summary>
-    private void PlayHistoryRow(int row)
-    {
-        int index = _historyPage * HistoryPageSize + row;
-        ReplayData record = ReplayStorage.Load(_historyPaths[index]);
-        if (!HasReplayField(record) || !StageInjection.TryBuildRuleSpec(record.ruleAddress, GameMode.Battle, out GameSpec spec) ||
-            (!string.IsNullOrEmpty(record.ruleFingerprint) && record.ruleFingerprint != spec.RuleFingerprint) ||
-            !StageInjection.TryResolveStage(record.stageAddress, record.stageJson, out spec.stageData))
-        {
-            _historyPageLabel.text = "기록의 규칙이나 전장을 복원할 수 없습니다";
+            _historyStatus.text = "기록을 읽지 못했습니다";
             return;
         }
+        int row = 0;
+        foreach (ReplayData record in records)
+        {
+            if (!HasReplayField(record) || !LobbyMain.TryRestoreBattleSpec(record, out GameSpec spec))
+            {
+                continue;
+            }
+            string title = HistoryTitle(record, spec.rule.puzzleType);
+            float top = .98f - row * .175f;
+            Button button = CardButton(_historyList, "Record" + row, title, new Rect(.02f, top - .14f, .96f, .14f), 28, Pearl);
+            button.onClick.AddListener(() => PlayHistoryRow(record, spec));
+            row++;
+        }
+        if (row == 0)
+        {
+            _historyStatus.text = "상대 전장이 기록된 대전이 없습니다";
+        }
+    }
+
+    /// <summary>선택한 <paramref name="record"/>의 입력을 <paramref name="spec"/>으로 재생해 당시 상대 전장에 연결한다.</summary>
+    private void PlayHistoryRow(ReplayData record, GameSpec spec)
+    {
         _historyPlayback = Box("OpponentPlayback", _historyPanel, .02f, .07f, .98f, .85f);
         _historyBoard = _historyPlayback.gameObject.AddComponent<ReplayController>();
         _historyBoard.Initialize(record, spec);
         if (!_historyBoard.IsInitialized)
         {
             StopHistoryPlayback();
-            _historyPageLabel.text = "퍼즐 입력을 재생할 수 없습니다";
+            _historyStatus.text = "퍼즐 입력을 재생할 수 없습니다";
             return;
         }
         _historyList.gameObject.SetActive(false);
@@ -222,13 +168,13 @@ internal sealed partial class LobbyNavigation
         _historyClock.text = $"{seconds / 60}:{seconds % 60:00} / {duration / 60}:{duration % 60:00}";
     }
 
-    /// <summary>현재 재생을 정리하고 고르던 기록 페이지로 돌아간다.</summary>
+    /// <summary>현재 재생을 정리하고 모드별 최신 기록 목록으로 돌아간다.</summary>
     private void ReturnToHistoryList()
     {
         StopHistoryPlayback();
         _historyTitle.text = "대전 리플레이";
         _historyList.gameObject.SetActive(true);
-        RefreshHistoryPage();
+        _historyStatus.text = string.Empty;
     }
 
     /// <summary>상대 전장의 연출과 퍼즐 기록 재생 객체를 함께 정리한다.</summary>
@@ -256,9 +202,6 @@ internal sealed partial class LobbyNavigation
         _historyPanel.gameObject.SetActive(false);
         Destroy(_historyPanel.gameObject);
         _historyPanel = null;
-        _historyFiles = null;
-        _historyPaths.Clear();
-        _historyTitles.Clear();
         _historyMainInput.interactable = true;
         _historyMainInput.blocksRaycasts = true;
         _tabInput.interactable = true;
