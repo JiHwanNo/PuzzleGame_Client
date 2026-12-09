@@ -4,10 +4,13 @@ using UnityEngine.UI;
 /// <summary>일반 로비에서 발자국 흙길과 위아래 버들 울타리를 전장 경계에 맞춰 그린다.</summary>
 internal sealed class LobbyMeadowImage : RawImage
 {
-    // 800×1422 기준 원화에서 스폰 흙길의 끝과 전장의 아래·위 경계를 읽는 좌표다.
+    // 800×1422 기준 원화에서 전장 좌우 여백은 각각 28이고 흙길은 가로 좌표 140에서 끝난다.
+    private const float BoardLeftU = 28f / 800f;
     private const float SpawnU = 140f / 800f;
+    private const float BoardRightU = 1f - BoardLeftU;
     private const float BottomV = 1f - 876f / 1422f;
     private const float TopV = 1f - 366f / 1422f;
+    private const int VerticesPerColumn = 4;
     private Texture _meadow;
     private RectTransform _viewport;
 
@@ -32,29 +35,33 @@ internal sealed class LobbyMeadowImage : RawImage
         Rect board = _viewport.rect;
         board.position += _viewport.anchoredPosition - rectTransform.anchoredPosition;
         float spawnRight = board.xMin + board.width * LobbyDefenseBoard.SpawnColumnCount / LobbyDefenseBoard.Width;
-        Vector3 columns = new Vector3(screen.xMin, spawnRight, screen.xMax);
+        Vector4 heights = new Vector4(screen.yMin, board.yMin, board.yMax, screen.yMax);
         mesh.Clear();
-        AddRow(mesh, columns, screen.yMin, 0f);
-        AddRow(mesh, columns, board.yMin, BottomV);
-        AddRow(mesh, columns, board.yMax, TopV);
-        AddRow(mesh, columns, screen.yMax, 1f);
+        // 화면이 넓어져도 전장 안의 흙길과 잔디는 같은 셀을 덮고 양옆 여백만 늘어난다.
+        AddColumn(mesh, heights, screen.xMin, 0f);
+        AddColumn(mesh, heights, board.xMin, BoardLeftU);
+        AddColumn(mesh, heights, spawnRight, SpawnU);
+        AddColumn(mesh, heights, board.xMax, BoardRightU);
+        AddColumn(mesh, heights, screen.xMax, 1f);
 
-        for (int row = 0; row < 3; row++)
+        for (int rightColumn = VerticesPerColumn; rightColumn < mesh.currentVertCount; rightColumn += VerticesPerColumn)
         {
-            for (int column = 0; column < 2; column++)
+            for (int row = 0; row < VerticesPerColumn - 1; row++)
             {
-                int lowerLeft = row * 3 + column;
-                mesh.AddTriangle(lowerLeft, lowerLeft + 3, lowerLeft + 4);
-                mesh.AddTriangle(lowerLeft, lowerLeft + 4, lowerLeft + 1);
+                int lowerRight = rightColumn + row;
+                int lowerLeft = lowerRight - VerticesPerColumn;
+                mesh.AddTriangle(lowerLeft, lowerLeft + 1, lowerRight + 1);
+                mesh.AddTriangle(lowerLeft, lowerRight + 1, lowerRight);
             }
         }
     }
 
-    /// <summary><paramref name="mesh"/>의 높이 <paramref name="y"/>에 <paramref name="columns"/>의 세 꼭짓점을 원화 높이 <paramref name="v"/>로 연결한다.</summary>
-    private void AddRow(VertexHelper mesh, Vector3 columns, float y, float v)
+    /// <summary><paramref name="mesh"/>의 가로 위치 <paramref name="x"/>에 <paramref name="heights"/>의 네 높이를 원화 가로 좌표 <paramref name="u"/>로 연결한다.</summary>
+    private void AddColumn(VertexHelper mesh, Vector4 heights, float x, float u)
     {
-        mesh.AddVert(new Vector3(columns.x, y), color, new Vector2(0f, v));
-        mesh.AddVert(new Vector3(columns.y, y), color, new Vector2(SpawnU, v));
-        mesh.AddVert(new Vector3(columns.z, y), color, new Vector2(1f, v));
+        mesh.AddVert(new Vector3(x, heights.x), color, new Vector2(u, 0f));
+        mesh.AddVert(new Vector3(x, heights.y), color, new Vector2(u, BottomV));
+        mesh.AddVert(new Vector3(x, heights.z), color, new Vector2(u, TopV));
+        mesh.AddVert(new Vector3(x, heights.w), color, new Vector2(u, 1f));
     }
 }
